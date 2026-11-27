@@ -1,4 +1,5 @@
 #include "Solver1D.hpp"
+#include "Reconstruction.hpp"
 #include "Riemann.hpp"
 
 #include <algorithm>
@@ -13,13 +14,6 @@ namespace {
 double minmod(double a, double b) {
     if (a * b <= 0.0) return 0.0;
     return (std::fabs(a) < std::fabs(b)) ? a : b;
-}
-// MC (monotonized central) : moins diffusif que minmod, toujours TVD.
-double mcLimiter(double a, double b) {
-    if (a * b <= 0.0) return 0.0;
-    const double c = 0.5 * (a + b);
-    const double s = (a > 0.0) ? 1.0 : -1.0;
-    return s * std::min(std::min(2.0 * std::fabs(a), 2.0 * std::fabs(b)), std::fabs(c));
 }
 
 }  // namespace
@@ -69,24 +63,24 @@ double Solver1D::computeTimeStep() const {
         maxSpeed = std::max(maxSpeed, std::max(std::fabs(s.lambdaMinus),
                                                 std::fabs(s.lambdaPlus)));
     }
-    // Plancher : évite dt infini pour un état strictement au repos et froid.
+    // Floor: avoids an infinite dt for a state strictly at rest and cold.
     maxSpeed = std::max(maxSpeed, 1e-10);
     return cfg_.cfl * dx_ / maxSpeed;
 }
 
-// POINT UNIQUE d'application de la politique de recovery.
-// Toute conversion U→P du solveur passe par ici : il ne doit pas exister deux
-// implémentations du contrat susceptibles de diverger (c'est précisément ce
-// qui s'était produit — computeRHS repartait d'une primitive périmée même
-// sous la politique Abort, contournant le contrat annoncé).
+// THE SINGLE PLACE where the recovery policy is applied.
+// Every U->P conversion in the solver goes through here: there must not be two
+// implementations of the contract that can drift apart. That is exactly what
+// had happened once, when computeRHS restarted from a stale primitive even
+// under the Abort policy, bypassing the advertised contract.
 bool Solver1D::recoverWithPolicy(int cell, const ConservedState& U, const PrimitiveState& fallback,
                                  PrimitiveState& out, RecoveryStatus& st,
                                  bool& usedFallback) {
     usedFallback = false;
 
-    // Injection de faute (tests uniquement). Placée ICI et nulle part ailleurs :
-    // une faute injectée doit emprunter exactement le même chemin de politique
-    // qu'un échec réel, sinon le test validerait un chemin qui n'existe pas.
+    // Fault injection, for tests only. Placed HERE and nowhere else: an
+    // injected fault must follow exactly the same policy path as a real
+    // failure, otherwise the test would validate a path that does not exist.
     const bool forced = (faultStage_ != 0 && faultStage_ == curStage_ && faultCell_ == cell);
 
     const bool ok = forced ? false : conservedToPrimitive(U, eos_, out, st);
@@ -97,7 +91,7 @@ bool Solver1D::recoverWithPolicy(int cell, const ConservedState& U, const Primit
     ++counters_.recoveryFailures;
     if (cfg_.recoveryPolicy == RecoveryFailurePolicy::Abort) return false;
 
-    // FallbackToPrevious UNIQUEMENT : réparation non conservative, assumée.
+    // FallbackToPrevious ONLY: a non-conservative repair, deliberately so.
     out = fallback;
     usedFallback = true;
     return true;
@@ -107,10 +101,10 @@ bool Solver1D::computeRHS(const std::vector<ConservedState>& cons,
                           std::vector<std::array<double, 5>>& rhs, StepResult& res) {
     const int nTot = total();
 
-    // 1) Primitives locales (les conservées font foi).
-    // On convertit TOUT avant de calculer le moindre flux : sous Abort, un
-    // échec interrompt ici, donc aucun flux ne peut être bâti sur un état
-    // non récupéré.
+    // 1) Local primitives, with the conserved variables as the authority.
+    // EVERYTHING is converted before any flux is computed: under Abort a
+    // failure stops here, so no flux can ever be built on a state that was
+    // not recovered.
     static thread_local std::vector<PrimitiveState> P;
     static thread_local std::vector<FluidVars> FV;
     P.resize(nTot); FV.resize(nTot);
@@ -129,14 +123,14 @@ bool Solver1D::computeRHS(const std::vector<ConservedState>& cons,
     }
 
     // 2) Reconstruction aux faces + flux de Riemann.
-    // UNE SEULE évaluation par face, partagée par les deux cellules adjacentes :
-    // c'est ce qui rend le schéma conservatif au niveau de l'arrondi.
+    // ONE evaluation per face, shared by the two adjacent cells: this is what
+    // makes the scheme conservative to round-off.
     static thread_local std::vector<std::array<double, 5>> faceFlux;
     faceFlux.resize(nTot + 1);
 
     auto reconstructPair = [&](int i, PrimitiveState& left, PrimitiveState& right) {
-        // Face entre i et i+1 : état gauche = extrapolation depuis i,
-        // état droit = extrapolation depuis i+1.
+        // Face between i and i+1: left state extrapolated from i, right
+        // state extrapolated from i+1.
         if (cfg_.recon == Reconstruction::PiecewiseConstant) {
             left = P[i]; right = P[i + 1];
             return;
@@ -145,15 +139,15 @@ bool Solver1D::computeRHS(const std::vector<ConservedState>& cons,
         auto slope = [&](int j, double PrimitiveState::* /*unused*/) { (void)j; return 0.0; };
         (void)slope;
 
-        // Pente limitée composante par composante, sur les PRIMITIVES
-        // (reconstruire les primitives évite de produire des états conservés
-        // inadmissibles, contrairement à une reconstruction des conservées).
+        // Component-wise limited slope, on the PRIMITIVES. Reconstructing
+        // primitives avoids producing inadmissible conserved states, unlike a
+        // reconstruction of the conserved variables.
         auto doSlope = [&](double a, double b) { return lim(a, b); };
 
         auto recon1 = [&](int j, double vm, double v0, double vp, double& lo, double& hi) {
             const double s = doSlope(v0 - vm, vp - v0);
-            lo = v0 + 0.5 * s;    // extrapolation vers la face droite de j
-            hi = v0 - 0.5 * s;    // extrapolation vers la face gauche de j
+            lo = v0 + 0.5 * s;    // extrapolated to the right face of j
+            hi = v0 - 0.5 * s;    // extrapolated to the left face of j
             (void)j;
         };
 
@@ -171,11 +165,11 @@ bool Solver1D::computeRHS(const std::vector<ConservedState>& cons,
             right.utilde[k] = hi;
         }
 
-        // Garde-fou de positivité de la RECONSTRUCTION (distinct des floors
-        // physiques) : si l'extrapolation produit ρ ou u négatif, on retombe
-        // localement au premier ordre. C'est la pratique standard et cela
-        // reste une décision de la brique « reconstruction », pas un floor
-        // dissimulé sur l'état physique.
+        // Positivity guard of the RECONSTRUCTION, distinct from the physical
+        // floors: if the extrapolation produces a negative rho or u, drop
+        // locally to first order. This is standard practice and it stays a
+        // decision of the reconstruction stage, not a floor hidden inside the
+        // physical state.
         if (left.rho  <= 0.0 || left.u  < 0.0) { left  = P[i];     ++counters_.reconstructionFallbacks; }
         if (right.rho <= 0.0 || right.u < 0.0) { right = P[i + 1]; ++counters_.reconstructionFallbacks; }
     };
@@ -192,11 +186,11 @@ bool Solver1D::computeRHS(const std::vector<ConservedState>& cons,
         in.fR = makeFluidVars(pr, eos_);
         in.uL = primitiveToConserved(pl, eos_);
         in.uR = primitiveToConserved(pr, eos_);
-        hlleFlux(in, 0, faceFlux[i + 1].data());   // flux de la face entre i et i+1
+        hlleFlux(in, 0, faceFlux[i + 1].data());   // flux of the face between i and i+1
     }
 
-    // 3) Divergence : chaque cellule utilise EXACTEMENT le même tableau de
-    // flux que sa voisine -> télescopage exact des sommes globales.
+    // 3) Divergence: every cell uses EXACTLY the same flux array as its
+    // neighbour, so the global sums telescope exactly.
     rhs.assign(nTot, {0.0, 0.0, 0.0, 0.0, 0.0});
     const double invdx = 1.0 / dx_;
     for (int i = NG; i < NG + cfg_.nx; ++i)
@@ -209,9 +203,9 @@ bool Solver1D::recoverPrimitives(std::vector<ConservedState>& cons, StepResult& 
     for (int i = NG; i < NG + cfg_.nx; ++i) {
         RecoveryStatus st;
         PrimitiveState p;
-        // `modified` trace si la primitive a été RÉELLEMENT changée par une
-        // politique explicite. C'est la seule condition qui autorise à
-        // réécrire U (contrat de conservation).
+        // `modified` records whether the primitive was REALLY changed by an
+        // explicit policy. That is the only condition under which U may be
+        // rewritten, as required by the conservation contract.
         bool modified = false;
         bool usedFallback = false;
 
@@ -219,11 +213,11 @@ bool Solver1D::recoverPrimitives(std::vector<ConservedState>& cons, StepResult& 
             res.ok = false;
             res.failure = st.failure;
             res.failedCell = i;
-            return false;               // Abort : on n'invente aucun état
+            return false;               // Abort: no state is invented
         }
-        if (usedFallback) modified = true;   // réparation NON CONSERVATIVE
+        if (usedFallback) modified = true;   // NON-CONSERVATIVE repair
 
-        // --- FLOORS : couche explicite, appliquée APRÈS le recovery ---------
+        // --- FLOORS: explicit layer, applied AFTER the recovery ------------
         if (cfg_.floors.enabled) {
             counters_.minRhoBeforeFloor = std::min(counters_.minRhoBeforeFloor, p.rho);
             counters_.minUBeforeFloor   = std::min(counters_.minUBeforeFloor, p.u);
@@ -238,20 +232,20 @@ bool Solver1D::recoverPrimitives(std::vector<ConservedState>& cons, StepResult& 
         prim_[i] = p;
 
         // --- CONTRAT DE CONSERVATION ----------------------------------------
-        // U est la variable ÉVOLUÉE par le schéma volumes finis : elle fait
-        // foi. Tant que le recovery réussit et qu'aucune politique n'a modifié
-        // P, U doit rester EXACTEMENT tel que produit par la mise à jour
-        // conservative — pas un aller-retour P->U->P.
+        // U is the variable EVOLVED by the finite-volume scheme and is the
+        // authority. As long as the recovery succeeds and no policy has
+        // changed P, U must stay EXACTLY as the conservative update produced
+        // it, not as a P->U->P round trip.
         //
-        // Une version antérieure resynchronisait systématiquement
-        // (`cons[i] = primitiveToConserved(p, eos_)`), ce qui injectait à
-        // chaque sous-étage l'erreur d'arrondi de l'aller-retour dans la
-        // variable conservée et affaiblissait la propriété de conservation
-        // que tout le schéma est censé garantir.
+        // An earlier version resynchronised unconditionally
+        // (`cons[i] = primitiveToConserved(p, eos_)`), which injected the
+        // round-trip round-off into the conserved variable at every substage
+        // and weakened the very conservation property the whole scheme is
+        // supposed to guarantee.
         //
-        // On ne resynchronise donc QUE si P a réellement changé — auquel cas
-        // la conservation est localement rompue par construction, et c'est
-        // comptabilisé.
+        // So resynchronise ONLY when P really changed, in which case
+        // conservation is locally broken by construction, and that is
+        // accounted for.
         if (modified) {
             cons[i] = primitiveToConserved(p, eos_);
             ++counters_.conservativeResyncs;
@@ -269,7 +263,7 @@ void Solver1D::recordRejectedAttempt(const FloorCounters& before) {
     d.recoveryFailures        += counters_.recoveryFailures        - before.recoveryFailures;
     d.reconstructionFallbacks += counters_.reconstructionFallbacks - before.reconstructionFallbacks;
     d.conservativeResyncs     += counters_.conservativeResyncs     - before.conservativeResyncs;
-    // Extrema : un minimum ne se « soustrait » pas, on le propage.
+    // Extrema: a minimum cannot be subtracted, it is propagated.
     d.minRhoBeforeFloor = std::min(d.minRhoBeforeFloor, counters_.minRhoBeforeFloor);
     d.minUBeforeFloor   = std::min(d.minUBeforeFloor,   counters_.minUBeforeFloor);
 }
@@ -279,16 +273,16 @@ StepResult Solver1D::step(double dt) {
     const int nTot = total();
     std::vector<std::array<double, 5>> rhs;
 
-    // INSTANTANÉ TRANSACTIONNEL : U et P au début du pas. En cas d'abandon,
-    // on restaure ce couple exact — un état à moitié avancé avec un `t_`
-    // inchangé ne correspondrait à aucun temps physique, et interdirait de
-    // réessayer avec un dt plus petit.
+    // TRANSACTIONAL SNAPSHOT: U and P at the start of the step. On abort
+    // this exact pair is restored. A half-advanced state with an unchanged
+    // `t_` would correspond to no physical time at all, and would make a
+    // retry with a smaller dt impossible.
     const std::vector<ConservedState> u0 = cons_;
     const std::vector<PrimitiveState> p0 = prim_;
-    // Les DIAGNOSTICS font partie de la transaction, au même titre que l'état :
-    // un floor survenu dans une tentative abandonnée n'appartient pas à la
-    // trajectoire retenue. Il n'est pas perdu pour autant — il part dans la
-    // télémétrie des tentatives rejetées, qui, elle, n'est jamais annulée.
+    // The DIAGNOSTICS are part of the transaction just as the state is: a
+    // floor that fired inside an abandoned attempt does not belong to the
+    // accepted trajectory. It is not lost either, it goes to the telemetry of
+    // rejected attempts, which is never rolled back.
     const FloorCounters c0 = counters_;
     auto rollback = [&]() {
         cons_ = u0;
@@ -309,7 +303,7 @@ StepResult Solver1D::step(double dt) {
         }
     };
 
-    // --- Étage 1 -------------------------------------------------------------
+    // --- Stage 1 -------------------------------------------------------------
     curStage_ = 1;
     applyBoundaryConserved();
     if (!computeRHS(cons_, rhs, res)) { res.failedStage = 1; ok_ = false; rollback(); return res; }
@@ -320,7 +314,7 @@ StepResult Solver1D::step(double dt) {
     applyBoundaryPrimitives();
     applyBoundaryConserved();
 
-    // --- Étage 2 (moyenne SSP) -----------------------------------------------
+    // --- Stage 2 (SSP average) -----------------------------------------------
     curStage_ = 2;
     if (!computeRHS(cons_, rhs, res)) { res.failedStage = 2; ok_ = false; rollback(); return res; }
     std::vector<ConservedState> u2 = cons_;
@@ -336,7 +330,7 @@ StepResult Solver1D::step(double dt) {
     applyBoundaryPrimitives();
     applyBoundaryConserved();
 
-    // Le temps n'avance QUE si le pas est allé au bout.
+    // Time advances ONLY if the step ran to completion.
     t_ += dt;
     (void)nTot;
     return res;
@@ -349,8 +343,9 @@ int Solver1D::advanceTo(double tEnd, int maxSteps) {
         if (t_ + dt > tEnd) dt = tEnd - t_;
         if (dt <= 0.0) break;
         const StepResult r = step(dt);
-        // Un pas abandonné n'est PAS un pas : ni compté, ni suivi d'un autre.
-        // L'état et le temps sont restés ceux du début du pas (rollback).
+        // An abandoned step is NOT a step: neither counted, nor followed by
+        // another. State and time stayed as they were at the start of the step
+        // (rollback).
         if (!r.ok) break;
         ++n;
     }

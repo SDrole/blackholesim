@@ -10,6 +10,10 @@ Carter**. Sortie : une image **et** des matrices de données scientifiques.
 Unités géométrisées `G = c = 1`. La masse fixe l'échelle (`M = 1`), le spin est
 `a/M ∈ [0, 1)`. `a = 0` redonne Schwarzschild.
 
+Pour suivre les tests du solveur GRMHD sur CPU, ouvrir **Observatoire.cmd**.
+La fenêtre affiche les courbes, les régions du tore, les interventions des
+planchers et le verdict de chaque essai. [Mode d'emploi](docs/OBSERVATOIRE.md)
+
 ## Physique
 
 **Métrique de Kerr** (Boyer-Lindquist), `Σ = r² + a²cos²θ`, `Δ = r² - 2Mr + a²`.

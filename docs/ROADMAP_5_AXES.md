@@ -626,13 +626,28 @@ tests SRMHD de S5 exigeront un second chemin de code.
 naturellement dès ce stade dans les raréfactions fortes. C'est normal et
 inévitable — S6 reste la brique *systématique*, pas le premier plancher.
 
-**S4 — GRHD en Kerr-Schild (termes sources GR, toujours sans B)**
-*Tests décisifs* :
-- **Bondi/Michel** : accrétion sphérique stationnaire, **solution analytique
-  exacte**. Doit rester stationnaire. Test le plus révélateur d'une erreur
-  dans les termes sources ou la métrique.
-- **Tore de Fishbone-Moncrief sans champ B** : équilibre hydro exact, doit
-  rester statique. Toute dérive = bug.
+**S4 — DEUX CRITÈRES HYDRO VALIDÉS SUR CPU (2026-11-24) — GRHD en Kerr-Schild, sans champ B**
+
+- **Bondi–Michel validé en symétrie sphérique** sur Schwarzschild en
+  Kerr–Schild entrant. La cible CTest fait évoluer l'accrétion transsonique
+  à travers l'horizon jusqu'à `t = 500 M`, soit 4,39 temps de traversée
+  du fluide. À 512 cellules, erreurs L1 relatives de `ρ, p, u^r` de
+  `1,54e-5 / 2,62e-5 / 4,26e-6` et erreur maximale du débit de `4,20e-4`
+  sur toutes les cellules. Les cinq mesures convergent aux ordres 1,86 à
+  1,98 sur 128 → 256 → 512 cellules. Supprimer une contribution à la
+  source du moment porte l'erreur de débit à 5,79 % à 256 cellules.
+  [Conventions, résultats et commandes](S4_BONDI_MICHEL.md)
+- **Tore de Fishbone–Moncrief validé en axisymétrie** autour de Kerr à
+  `a/M = 0,9375`. Les erreurs de densité et de pression diminuent au cœur et
+  près de la surface sur trois grilles. À 120×72, après une orbite, la dérive
+  de densité vaut 0,36 % au cœur et 0,99 % dans la couche de surface. À
+  80×48, elle atteint respectivement 1,27 % et 2,68 % après quatre orbites.
+  Une réduction de 10 % du terme centrifuge radial porte l’erreur de densité
+  au cœur à 68 % en une orbite. Les mesures couvrent un tore entouré d’une
+  atmosphère numérique dans un domaine extérieur aux axes et à l’horizon.
+  Les corrections thermiques touchent la couche diluée. L’export HDF5
+  d’états courbes reste ouvert.
+  [Protocole, planchers, figure et commandes CPU](S4_FISHBONE_MONCRIEF.md)
 
 **S5 — Ajout complet du magnétisme (SRMHD → GRMHD)**
 Quatre sous-briques distinctes :
@@ -647,6 +662,16 @@ Quatre sous-briques distinctes :
 4. *Tests d'ensemble* : suite de tubes à choc **SRMHD de Komissarov** (en
    espace plat — gratuit si S3 est bien métrique-agnostique).
 
+**État vérifié sur CPU le 24 novembre 2026.** Les quatre sous-briques passent.
+La table indépendante de 900 états atteint σ=4,9×10⁷ à W≈70. L'erreur maximale
+des primitives vaut 1,97e−7. Couper FLUX-CT porte la divergence discrète de
+2,00e−14 à 6,27e−2 en 2 048 pas. La translation oblique converge aux ordres
+2,23 et 2,13. Les tubes utilisent les états corrigés de Komissarov et plusieurs
+plateaux publiés. L'onde composée garde une validation par auto-convergence.
+L'équilibre magnétisé de Schwarzschild évolue sur trois grilles et la projection
+tensorielle en Kerr est testée de part et d'autre de l'horizon.
+[Oracles, seuils, limites et commandes](S5_S7_VALIDATION.md)
+
 **S6 — Planchers, plafonds, conditions aux limites (traitement systématique)**
 Planchers de densité/énergie interne, plafond de magnétisation σ et de
 facteur de Lorentz ; sorties libres en r, axe polaire, périodicité en φ.
@@ -654,6 +679,14 @@ Ce n'est pas de la physique mais c'est **indispensable** : sans ça, NaN
 garantis dans la région du jet/funnel. Tous les codes du domaine en ont.
 *Diagnostic* : compteurs d'activation des planchers — un plancher qui se
 déclenche massivement signale un problème physique en amont.
+
+**État vérifié sur CPU.** Les quatre limites sont exercées, avec compteurs et
+bilan des corrections. Le domaine axisymétrique couvre les axes et l'excision.
+Le raccord périodique en φ passe séparément un transport sur anneau de Kerr
+pendant 1,25 tour. L'erreur L1 de densité passe de 7,29e−3 à 2,15e−3 puis
+6,09e−4 sur 48, 96 et 192 cellules. Le domaine global 3D avec CT et
+traversée des pôles par des modes non axisymétriques reste ouvert.
+[Tests de frontières et de récupération](S5_S7_VALIDATION.md)
 
 **S7 — Tore magnétisé + MRI, puis validation communautaire**
 Tore de Fishbone-Moncrief + boucle poloïdale faible → turbulence MRI.
@@ -664,6 +697,65 @@ Tore de Fishbone-Moncrief + boucle poloïdale faible → turbulence MRI.
   Athena++, BHAC, iharm3D, KORAL, H-AMR…) : taux d'accrétion, flux
   magnétique à l'horizon, séries temporelles. Standard de validation le plus
   élevé accessible.
+
+**S7 en cours.** Le tore de Kerr à boucle poloïdale évolue sur CPU jusqu'à
+T/8 à 48×32, 96×64 et 192×128. À 96×64, l'apport thermique vaut
+8,83e−7 M₀c². Les interventions se répartissent entre la surface et
+l'atmosphère. Le cœur compte zéro intervention locale. Doubler l'énergie de
+chaque réparation modifie néanmoins sa densité de 2,90e−5 en norme relative.
+À une demi-orbite sur cette grille, le cœur garde zéro dépôt thermique
+direct, son champ diffère de 1,42 % entre les deux politiques et la densité
+atmosphérique de 21,8 %.
+Le Qθ médian atteint 1,68 sur la grille la plus fine. Le taux MRI mesuré dans
+une colonne locale périodique atteint 0,74925 Ω pour 0,75 Ω analytique.
+
+**Critère A mesuré sur le tore le 27 novembre 2026, seuil pré-déclaré manqué
+de 0,003.** La boucle β≈100 subit son champ, donc sa longueur d'onde, donc son
+coût. `grmhd_s7_mri_torus` choisit les deux : champ vertical en bande radiale
+construit par potentiel, normalisé pour que K/Ω = k v_A/Ω soit constant sur la
+bande, et graine égale au vecteur propre exact du mode canal local. Cette
+dérivation du vecteur propre rend s = 0,75 Ω et δv_φ/δv_r = 1 exactement dans
+les paramètres de la colonne locale déjà validée, et les quatre composantes
+réellement écrites sur le maillage reproduisent le vecteur propre à 4e−8 sur
+les vitesses et 1,3e−3 sur les champs.
+
+Deux choix de méthode se sont imposés. Ajouter un champ vertical à un
+équilibre de Fishbone-Moncrief laisse un gradient de pression magnétique en
+1/β : le tore répond à δv ≈ 8e−4, soit 250 fois la graine utilisable, et ce
+n'est pas une exponentielle. La mesure passe donc par des **runs appariés**,
+un jumeau sans graine évolué avec les mêmes pas de temps, dont on soustrait
+l'état cellule par cellule. Et comme Ω varie de 12 % sur deux unités de masse
+en rayon, l'ajustement est fait **anneau par anneau** : une bande large mélange
+des taux différents et sa pente tardive dérive vers l'anneau le plus rapide.
+
+| Bande | 19,5 / 16,1 / 13,6 cell. par λ | 39,0 / 32,1 / 27,3 | 58,5 / 48,2 / 40,9 |
+|---|---:|---:|---:|
+| r = 13 à 15 | 0,8325 | 1,0376 | **1,0525** |
+| r = 16 à 18 | non mesurable | 0,7022 | **0,8473** |
+| r = 19 à 21 | aucune croissance | non mesurable | 0,2748 |
+
+Rapport médian s_mesuré/s_prédit, grilles 64×106, 64×212 et 64×318, 300 M
+d'évolution. La bande interne est **convergée en résolution avec 5,3 % d'écart**
+à la relation de dispersion locale évaluée sur la loi de rotation du tore, avec
+des résidus logarithmiques de 0,034 à 0,081. Le seuil avait été fixé avant
+mesure à 0,15 sur la bande médiane à la grille la plus fine : elle rend 0,1527.
+Le seuil n'est pas déplacé et S7 n'est pas déclaré validé.
+
+La résolution verticale n'est pas la seule variable de contrôle : à 40 cellules
+par longueur d'onde la bande interne donne 1,04 et l'externe 0,27. La seconde
+variable est le temps écoulé en Ω⁻¹, qui vaut 5,4 à l'intérieur et 2,9 à
+l'extérieur. Contre-tests : au-delà de la coupure √(2q)Ω, à K/Ω = 2,4, le gain
+maximal vaut **exactement 1,000** dans les trois bandes ; à champ nul, 1,005 ;
+et diviser la graine par dix change le taux de 7e−4 Ω pour un seuil de 0,02 Ω.
+Bilans fermés à 2,6e−15 sur la masse et 1,1e−16 sur l'énergie, zéro plancher
+au cœur, zéro plafond de densité, de Lorentz ou de magnétisation.
+
+Restent ouverts : la bande médiane au-delà de 48 cellules par longueur d'onde,
+la bande externe au-delà de 3 Ω⁻¹, la relation de dispersion relativiste
+complète dans le repère comobile, les diagnostics à l'horizon et les séries de
+Porth, l'export HDF5 des états courbes, et le 3D sans lequel la turbulence
+entretenue est interdite par Cowling.
+[Masques, budgets régionaux, sensibilité, résolution et critère A](S5_S7_VALIDATION.md)
 
 ### ⚠️ 2D d'abord, mais 3D obligatoire à terme
 

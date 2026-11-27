@@ -1,0 +1,840 @@
+// S7 criterion A: linear MRI growth rate of an identified mode on the Kerr torus.
+//
+// The existing poloidal-loop setup fixes the field, hence the MRI wavelength,
+// hence the mesh cost. Here the field and the mode are CHOSEN instead:
+//
+//   * a vertical field confined to a radial band of the Fishbone-Moncrief
+//     torus, built from an azimuthal vector potential so that the discrete
+//     curl is divergence free to round-off, and normalised so that
+//     K = k v_A is a prescribed multiple of the local orbital frequency;
+//   * the exact local channel-mode eigenvector, seeded with its magnetic part
+//     also taken from a vector potential;
+//   * a least-squares fit of ln|amplitude| of the projection of the radial
+//     velocity perturbation on cos(k z), performed INDEPENDENTLY IN EACH
+//     RADIAL RING. Rings are the natural unit: Omega varies by more than ten
+//     percent across two mass units of radius, so a radially wide band mixes
+//     different growth rates and its late-time slope drifts towards the
+//     fastest ring instead of measuring any of them.
+//
+// The perturbation is extracted by a PAIRED RUN. Adding a vertical field to
+// the Fishbone-Moncrief equilibrium leaves a radial magnetic pressure
+// gradient of order 1/beta, and the torus answers with a readjustment whose
+// velocity is of order c_s/beta, around 8e-4 here. That is far above any
+// usable seed amplitude and it is not an exponential, so subtracting the
+// initial state is not enough: a measurement built that way fits noise. Two
+// identical runs are evolved instead, one seeded and one not, and every
+// diagnostic uses their cell-by-cell difference at the same time. The
+// readjustment cancels, and the run with the seed divided by ten verifies
+// that what is left is linear in the seed.
+//
+// The analytic reference is the local dispersion relation
+//     s^4 + s^2 (kappa^2 + 2 K^2) + K^2 (K^2 - 2 q Omega^2) = 0
+// evaluated with the rotation law of the torus itself: Omega(r) from the
+// constant-l Fishbone-Moncrief solution, q = -dlnOmega/dlnr, and
+// kappa^2 = (4 - 2q) Omega^2. The eigenvector is derived from the same
+// relation and is checked against the already validated local column
+// (q = 3/2, K/Omega = sqrt(15)/4, s = 3/4 Omega) at start-up.
+//
+// Approximations, all documented in docs/S5_S7_VALIDATION.md: WKB locality
+// (error of order 1/kH), non-relativistic local dynamics (order v_phi^2),
+// vertical stratification inside a ring, and a radial inner boundary that
+// lies outside the horizon in the default domain.
+
+#include "FiniteVolumeMHD.hpp"
+#include "LiveDiagnostics.hpp"
+#include "TorusReference.hpp"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <iomanip>
+#include <iterator>
+#include <limits>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace grmhd;
+using namespace grmhd_test;
+
+namespace {
+
+const KerrSchild kerr(1, spin);
+
+// --- geometry of the meridional wedge ---------------------------------------
+double sigmaOf(double r, double th) {
+    const double c = std::cos(th);
+    return r * r + spin * spin * c * c;
+}
+// sqrt(gamma) = Sigma sin(theta) sqrt(1 + 2r/Sigma) in ingoing Kerr-Schild.
+double sqrtGamma(double r, double th) {
+    const double s = sigmaOf(r, th);
+    return s * std::sin(th) * std::sqrt(1 + 2 * r / s);
+}
+// Proper distance from the equator along a meridian, positive northwards.
+double properHeight(double r, double th) {
+    const int n = 32;
+    const double h = (pi / 2 - th) / n;
+    double sum = 0;
+    for (int i = 0; i < n; ++i) {
+        const double a = th + i * h, m = a + 0.5 * h, b = a + h;
+        sum += h / 6 * (std::sqrt(sigmaOf(r, a)) + 4 * std::sqrt(sigmaOf(r, m)) +
+                        std::sqrt(sigmaOf(r, b)));
+    }
+    return sum;
+}
+// Radial leg A of the orthonormal coframe, read through the public frame API
+// so that no metric convention is duplicated here.
+double radialLeg(double r, double th) {
+    MagneticPrimitive unit;
+    unit.B = {1, 0, 0};
+    return KerrMHDPoint(kerr, r, th, false).local(unit).B[0];
+}
+double smoothstep(double x, double lo, double hi) {
+    if (!(hi > lo)) throw std::invalid_argument("Invalid taper window");
+    if (x <= lo) return 0;
+    if (x >= hi) return 1;
+    const double t = (x - lo) / (hi - lo);
+    return t * t * (3 - 2 * t);
+}
+// Comoving field squared and its orthonormal components, from an orthonormal
+// primitive. Same algebra as KerrMHDPoint::source.
+double comovingField(const MagneticPrimitive& local, double b[3]) {
+    double bu = 0, b2 = 0;
+    for (int i = 0; i < 3; ++i) {
+        bu += local.B[i] * local.fluid.utilde[i];
+        b2 += local.B[i] * local.B[i];
+    }
+    const double w = lorentzFactor(local.fluid);
+    for (int i = 0; i < 3; ++i) b[i] = (local.B[i] + bu * local.fluid.utilde[i]) / w;
+    return (b2 + bu * bu) / (w * w);
+}
+
+// --- local linear theory -----------------------------------------------------
+struct Mode {
+    double omega = 0, q = 0, kappa2 = 0, va = 0, K = 0, s = 0, ratioU = 0;
+};
+// Largest real root in s of the axisymmetric vertical-field MRI relation.
+// Returns zero for a stable wavenumber.
+double growthRate(double kappa2, double K, double q, double omega) {
+    const double b = kappa2 + 2 * K * K;
+    const double c = K * K * (K * K - 2 * q * omega * omega);
+    const double disc = b * b - 4 * c;
+    if (!(disc >= 0)) return 0;
+    const double x = 0.5 * (std::sqrt(disc) - b);
+    return x > 0 ? std::sqrt(x) : 0;
+}
+double quarticResidual(double s, double kappa2, double K, double q, double omega) {
+    return std::pow(s, 4) + s * s * (kappa2 + 2 * K * K) +
+           K * K * (K * K - 2 * q * omega * omega);
+}
+// Eigenvector ratio delta_v_phi / delta_v_r of the growing channel mode.
+double azimuthalRatio(const Mode& m) {
+    if (!(m.s > 0)) return 0;
+    return m.omega * m.s * (m.q * m.K * m.K / (m.s * m.s) - (2 - m.q)) /
+           (m.s * m.s + m.K * m.K);
+}
+// The dispersion solver and the eigenvector must reproduce the local column
+// that grmhd_s7_mri_column validates independently against Hawley & Balbus.
+void checkLinearTheory() {
+    Mode c;
+    c.omega = 1;
+    c.q = 1.5;
+    c.kappa2 = 1;
+    c.K = std::sqrt(15.) / 4;
+    c.s = growthRate(c.kappa2, c.K, c.q, c.omega);
+    c.ratioU = azimuthalRatio(c);
+    const double residual = std::abs(quarticResidual(c.s, c.kappa2, c.K, c.q, c.omega));
+    std::cout << "linear_theory column_s=" << c.s << " column_ratio=" << c.ratioU
+              << " quartic_residual=" << residual << "\n";
+    if (!(std::abs(c.s - 0.75) < 1e-12 && std::abs(c.ratioU - 1) < 1e-12 &&
+          residual < 1e-14))
+        throw std::runtime_error("Local MRI dispersion relation or eigenvector wrong");
+}
+
+// --- initial data ------------------------------------------------------------
+struct ModeTorus {
+    Torus torus;
+    AxisGrid g;
+    double dr, dth;
+    double target, wavelength, k, seed;
+    double bandLo, bandHi;              // full-strength radial extent of the field
+    double tableLo = 4, tableHi = 34, tableStep = 2e-3;
+    std::vector<double> potentialTable;
+
+    ModeTorus(int nr, int nt, double rIn, double rOut, double halfWedge,
+              double kappaTarget, double lambda, double amplitude,
+              double lo, double hi)
+        : g{nr, nt, rIn, rOut, pi / 2 - halfWedge, pi / 2 + halfWedge, spin},
+          dr((rOut - rIn) / nr), dth(2 * halfWedge / nt),
+          target(kappaTarget), wavelength(lambda), k(2 * pi / lambda),
+          seed(amplitude), bandLo(lo), bandHi(hi) {
+        const int n = static_cast<int>((tableHi - tableLo) / tableStep) + 1;
+        potentialTable.assign(n, 0.0);
+        for (int i = 1; i < n; ++i)
+            potentialTable[i] = potentialTable[i - 1] +
+                0.5 * tableStep * (fieldSlope(tableLo + (i - 1) * tableStep) +
+                                   fieldSlope(tableLo + i * tableStep));
+    }
+
+    double omegaAt(double r) const { return torus.angularVelocity(Circular(r, pi / 2)); }
+    double shearAt(double r) const {
+        const double e = 1e-4;
+        return -(std::log(omegaAt(r * (1 + e))) - std::log(omegaAt(r * (1 - e)))) / (2 * e);
+    }
+    // Radial confinement of the field: unity on [bandLo, bandHi], vanishing
+    // two mass units outside, so every measured ring sees an unwindowed field.
+    double radialBand(double r) const {
+        return smoothstep(r, bandLo - 2, bandLo) * (1 - smoothstep(r, bandHi, bandHi + 2));
+    }
+    // Eulerian vertical field at the equator giving v_A = target*Omega/k.
+    double equatorialField(double r) const {
+        const auto p = torus(r, pi / 2);
+        const double inertia = p.rho + gammaGas * p.u;
+        const double va = target * omegaAt(r) / k;
+        if (!(va > 0) || !(va < 1)) return 0;
+        const double b = va * std::sqrt(inertia / (1 - va * va));
+        MagneticPrimitive bg;
+        bg.fluid = p;
+        const double w = lorentzFactor(KerrMHDPoint(kerr, r, pi / 2, false).local(bg).fluid);
+        return w * b * radialBand(r);
+    }
+    // dF/dr such that the equatorial orthonormal theta component is exactly
+    // -equatorialField(r).
+    double fieldSlope(double r) const {
+        return equatorialField(r) * r * std::sqrt(1 + 2 / r);
+    }
+    double fieldPotential(double r) const {
+        if (r <= tableLo) return potentialTable.front();
+        if (r >= tableHi) return potentialTable.back();
+        const double x = (r - tableLo) / tableStep;
+        const int i = static_cast<int>(x);
+        const double f = x - i;
+        // Cubic Hermite with the exact slopes: a kink in A_phi would show up
+        // as noise in B.
+        const double p0 = potentialTable[i], p1 = potentialTable[i + 1];
+        const double m0 = fieldSlope(tableLo + i * tableStep) * tableStep;
+        const double m1 = fieldSlope(tableLo + (i + 1) * tableStep) * tableStep;
+        const double f2 = f * f, f3 = f2 * f;
+        return (2 * f3 - 3 * f2 + 1) * p0 + (f3 - 2 * f2 + f) * m0 +
+               (-2 * f3 + 3 * f2) * p1 + (f3 - f2) * m1;
+    }
+    Mode modeAt(double r) const {
+        Mode m;
+        m.omega = omegaAt(r);
+        m.q = shearAt(r);
+        m.kappa2 = (4 - 2 * m.q) * m.omega * m.omega;
+        m.va = target * m.omega * radialBand(r) / k;
+        m.K = k * m.va;
+        m.s = growthRate(m.kappa2, m.K, m.q, m.omega);
+        m.ratioU = azimuthalRatio(m);
+        return m;
+    }
+    // Amplitude of the seeded radial field: delta_B_r = -that * sin(k z).
+    double seedFieldAmplitude(double r) const {
+        const Mode m = modeAt(r);
+        if (!(m.s > 0)) return 0;
+        return seed * k * equatorialField(r) / m.s;
+    }
+    // Latitude confinement, even about the equator so that the equatorial
+    // field stays exactly vertical and the atmosphere stays field free.
+    double latitudeTaper(double r, double th) const {
+        return smoothstep(torus.density(r, th), 0.03, 0.12);
+    }
+    double potential(double r, double th) const {
+        if (th < 1e-8 || pi - th < 1e-8) return 0;
+        const double lat = latitudeTaper(r, th);
+        if (lat <= 0) return 0;
+        const double st = std::sin(th);
+        double value = fieldPotential(r) * st * st;
+        const double amp = seedFieldAmplitude(r);
+        if (amp != 0) {
+            const double c = sqrtGamma(r, th) /
+                             (radialLeg(r, th) * std::sqrt(sigmaOf(r, th)));
+            value -= c * amp * std::cos(k * properHeight(r, th)) / k;
+        }
+        return lat * value;
+    }
+    MagneticPrimitive at(double r, double th) const {
+        const KerrMHDPoint frame(kerr, r, th, false);
+        MagneticPrimitive p;
+        p.fluid = torus(r, th);
+        const double ll = potential(r - .5 * dr, th - .5 * dth);
+        const double lr = potential(r + .5 * dr, th - .5 * dth);
+        const double ul = potential(r - .5 * dr, th + .5 * dth);
+        const double ur = potential(r + .5 * dr, th + .5 * dth);
+        const double w = sqrtGamma(r, th);
+        p.B = {.5 * ((ul - ll) + (ur - lr)) / (dth * w),
+               -.5 * ((lr - ll) + (ur - ul)) / (dr * w), 0};
+        auto local = frame.local(p);
+        const double env = radialBand(r) * latitudeTaper(r, th);
+        if (env > 0) {
+            const Mode m = modeAt(r);
+            const double z = properHeight(r, th);
+            const double c = std::cos(k * z), sn = std::sin(k * z);
+            // The eigenvector is a perturbation of the orthonormal velocity v,
+            // while the primitive is utilde = W v. Inverting
+            //   dv_i = du_i/W - u_i (u.du)/W^3
+            // exactly to first order gives du = W (dv + u (u.dv)); seeding
+            // utilde directly would miss the second term and get dv_r wrong by
+            // eleven per cent and dv_phi by sixteen at these radii.
+            const double w = lorentzFactor(local.fluid);
+            const double u[3] = {local.fluid.utilde[0], local.fluid.utilde[1],
+                                 local.fluid.utilde[2]};
+            const double dv[3] = {seed * env * c, 0, seed * m.ratioU * env * c};
+            const double dot = u[0] * dv[0] + u[1] * dv[1] + u[2] * dv[2];
+            for (int i = 0; i < 3; ++i)
+                local.fluid.utilde[i] = u[i] + w * (dv[i] + u[i] * dot);
+            if (m.s > 0) {
+                const double bAmp = seed * k * equatorialField(r) / m.s;
+                // e_phi of this coframe carries a radial leg H, so the seeded
+                // radial field already contributes (H/A) dB_r to the
+                // orthonormal azimuthal component. Remove it, so that what is
+                // written is the eigenvector itself.
+                MagneticPrimitive unit;
+                unit.B = {1, 0, 0};
+                const auto leg = frame.local(unit).B;
+                local.B[2] -= bAmp * (m.ratioU - m.q * m.omega / m.s) * env * sn;
+                local.B[2] += leg[2] / leg[0] * bAmp * env * sn;
+            }
+        }
+        return frame.fromLocal(local);
+    }
+    double radius(int i) const { return g.rmin + (i + .5) * dr; }
+    double colatitude(int j) const { return g.tmin + (j + .5) * dth; }
+};
+
+// --- measurement, one independent fit per radial ring ------------------------
+struct Probe {
+    int j;
+    KerrMHDPoint frame;
+    double weight, cosz, sinz;
+};
+struct Ring {
+    int index = 0;
+    double r = 0;
+    Mode design;
+    double va = 0, bz = 0, scaleHeight = 0;
+    double sPred = 0, spreadLo = 0, spreadHi = 0;
+    std::vector<Probe> probes;
+    std::vector<double> times, amplitude, magnetic;
+    double slope = 0, residual = 0, gain = 0, dBdv = 0;
+    bool fitted = false;
+};
+
+// Proper height at which the analytic torus density falls to a tenth of its
+// equatorial value: the scale that sets the WKB quality k*H of the ring.
+double densityScaleHeight(const Torus& torus, double r) {
+    const double mid = torus.density(r, pi / 2);
+    if (!(mid > 0)) return 0;
+    for (int i = 1; i < 800; ++i) {
+        const double th = pi / 2 - i * 0.002;
+        if (th <= 0) break;
+        if (torus.density(r, th) < 0.1 * mid) return properHeight(r, th);
+    }
+    return properHeight(r, pi / 2 - 1.6);
+}
+
+void buildRing(Ring& ring, const ModeTorus& setup, const FiniteVolumeMHD& run,
+               double halfHeight) {
+    double vaSum = 0, bzSum = 0, total = 0;
+    ring.spreadLo = 1e300;
+    ring.r = setup.radius(ring.index);
+    for (int j = 0; j < setup.g.nt; ++j) {
+        const double th = setup.colatitude(j), z = properHeight(ring.r, th);
+        if (std::abs(z) > halfHeight) continue;
+        const KerrMHDPoint frame(kerr, ring.r, th, false);
+        const auto local = frame.local(run.cell(ring.index, j));
+        double b[3];
+        const double b2 = comovingField(local, b);
+        const double inertia = local.fluid.rho + gammaGas * local.fluid.u + b2;
+        const double va = std::abs(b[1]) / std::sqrt(inertia);
+        const double weight = frame.weight() * setup.dr * setup.dth;
+        ring.probes.push_back({j, frame, weight, std::cos(setup.k * z),
+                               std::sin(setup.k * z)});
+        vaSum += weight * va;
+        bzSum += weight * std::abs(local.B[1]);
+        total += weight;
+    }
+    if (ring.probes.size() < 4) throw std::runtime_error("Measurement ring too thin");
+    ring.va = vaSum / total;
+    ring.bz = bzSum / total;
+    ring.scaleHeight = densityScaleHeight(setup.torus, ring.r);
+    ring.design = setup.modeAt(ring.r);
+    ring.sPred = growthRate(ring.design.kappa2, setup.k * ring.va, ring.design.q,
+                            ring.design.omega);
+    // Spread of the local prediction over the ring, caused by the vertical
+    // stratification of v_A alone. K/Omega = 1 sits at the maximum of s(K),
+    // where this spread is second order.
+    for (const auto& probe : ring.probes) {
+        const auto local = probe.frame.local(run.cell(ring.index, probe.j));
+        double b[3];
+        const double b2 = comovingField(local, b);
+        const double inertia = local.fluid.rho + gammaGas * local.fluid.u + b2;
+        const double s = growthRate(ring.design.kappa2,
+                                    setup.k * std::abs(b[1]) / std::sqrt(inertia),
+                                    ring.design.q, ring.design.omega);
+        ring.spreadLo = std::min(ring.spreadLo, s);
+        ring.spreadHi = std::max(ring.spreadHi, s);
+    }
+}
+
+// Instantaneous least-squares amplitude of the cos(k z) component of the
+// radial velocity perturbation, and of the sin(k z) component of the radial
+// field perturbation. The perturbation is the difference between the seeded
+// run and its unseeded twin at the same time, so the magnetic readjustment of
+// the torus cancels instead of being fitted.
+void sample(Ring& ring, const FiniteVolumeMHD& run, const FiniteVolumeMHD& twin,
+            double time) {
+    double numV = 0, denV = 0, numB = 0, denB = 0;
+    for (const auto& probe : ring.probes) {
+        const auto local = probe.frame.local(run.cell(ring.index, probe.j));
+        const auto base = probe.frame.local(twin.cell(ring.index, probe.j));
+        const double v = local.fluid.utilde[0] / lorentzFactor(local.fluid) -
+                         base.fluid.utilde[0] / lorentzFactor(base.fluid);
+        numV += probe.weight * v * probe.cosz;
+        denV += probe.weight * probe.cosz * probe.cosz;
+        numB += probe.weight * (local.B[0] - base.B[0]) * probe.sinz;
+        denB += probe.weight * probe.sinz * probe.sinz;
+    }
+    ring.times.push_back(time);
+    ring.amplitude.push_back(denV > 0 ? numV / denV : 0);
+    ring.magnetic.push_back(denB > 0 ? numB / denB : 0);
+}
+
+// Verify at t=0 that what was actually written on the mesh is the claimed
+// channel eigenvector, and not merely something with the right growth rate.
+// The four projections are compared with
+//     dv_r   = A cos(kz)
+//     dv_phi = A (U/V) cos(kz)
+//     dB_r   = -A (k B_z / s) sin(kz)
+//     dB_phi = -A (k B_z / s) (U/V - q Omega / s) sin(kz)
+// The tolerance covers the discrete projection over a finite number of cells
+// per wavelength and the slowly varying prefactor of the seed potential.
+bool checkSeededEigenvector(const Ring& ring, const FiniteVolumeMHD& run,
+                            const FiniteVolumeMHD& twin, double k, double seed,
+                            double tolerance, bool report) {
+    double num[4] = {0, 0, 0, 0}, den[2] = {0, 0};
+    for (const auto& probe : ring.probes) {
+        const auto a = probe.frame.local(run.cell(ring.index, probe.j));
+        const auto b = probe.frame.local(twin.cell(ring.index, probe.j));
+        const double wa = lorentzFactor(a.fluid), wb = lorentzFactor(b.fluid);
+        num[0] += probe.weight * (a.fluid.utilde[0] / wa - b.fluid.utilde[0] / wb) * probe.cosz;
+        num[1] += probe.weight * (a.fluid.utilde[2] / wa - b.fluid.utilde[2] / wb) * probe.cosz;
+        num[2] += probe.weight * (a.B[0] - b.B[0]) * probe.sinz;
+        num[3] += probe.weight * (a.B[2] - b.B[2]) * probe.sinz;
+        den[0] += probe.weight * probe.cosz * probe.cosz;
+        den[1] += probe.weight * probe.sinz * probe.sinz;
+    }
+    const Mode& m = ring.design;
+    const double magnetic = -seed * k * ring.bz / ring.sPred;
+    const double expected[4] = {seed, seed * m.ratioU, magnetic,
+                                magnetic * (m.ratioU - m.q * m.omega / ring.sPred)};
+    bool ok = true;
+    std::ostringstream out;
+    out << "seed r=" << ring.r;
+    static const char* labels[4] = {"dv_r", "dv_phi", "dB_r", "dB_phi"};
+    for (int i = 0; i < 4; ++i) {
+        const double measured = num[i] / den[i < 2 ? 0 : 1];
+        const double error = std::abs(measured - expected[i]) / std::abs(expected[i]);
+        out << ' ' << labels[i] << '=' << measured << '/' << expected[i]
+            << " (" << error << ')';
+        if (!(error < tolerance)) ok = false;
+    }
+    if (report || !ok) std::cout << out.str() << (ok ? "\n" : " MISMATCH\n");
+    return ok;
+}
+
+// Fit ln(amplitude/amplitude(0)) over the samples whose gain lies in the
+// window fixed before any measurement. A sign change means the projection no
+// longer tracks a single growing mode and is a failure, not a fit.
+constexpr double kGainLo = 0.6, kGainHi = 3.0;
+constexpr int kMinSamples = 5;
+
+bool fitGrowth(Ring& ring) {
+    const double first = ring.amplitude.front();
+    if (!(std::abs(first) > 0)) return false;
+    std::vector<double> t, y;
+    for (size_t i = 0; i < ring.amplitude.size(); ++i) {
+        const double ratio = ring.amplitude[i] / first;
+        ring.gain = std::max(ring.gain, std::abs(ratio));
+        if (!(ratio >= std::exp(kGainLo) && ratio <= std::exp(kGainHi))) continue;
+        t.push_back(ring.times[i]);
+        y.push_back(std::log(ratio));
+        ring.dBdv = ring.magnetic[i] / ring.amplitude[i];
+    }
+    if (static_cast<int>(t.size()) < kMinSamples) return false;
+    double tm = 0, ym = 0;
+    for (size_t i = 0; i < t.size(); ++i) { tm += t[i]; ym += y[i]; }
+    tm /= t.size();
+    ym /= t.size();
+    double sxy = 0, sxx = 0;
+    for (size_t i = 0; i < t.size(); ++i) {
+        sxy += (t[i] - tm) * (y[i] - ym);
+        sxx += (t[i] - tm) * (t[i] - tm);
+    }
+    if (!(sxx > 0)) return false;
+    ring.slope = sxy / sxx;
+    const double intercept = ym - ring.slope * tm;
+    for (size_t i = 0; i < t.size(); ++i)
+        ring.residual = std::max(ring.residual,
+                                 std::abs(y[i] - (intercept + ring.slope * t[i])));
+    ring.fitted = true;
+    return true;
+}
+
+double median(std::vector<double> v) {
+    if (v.empty()) return 0;
+    std::sort(v.begin(), v.end());
+    return v.size() % 2 ? v[v.size() / 2]
+                        : 0.5 * (v[v.size() / 2 - 1] + v[v.size() / 2]);
+}
+
+// --- regional budgets, identical masks to grmhd_s7_loop ----------------------
+struct Region {
+    long long cells = 0, floors = 0, repairs = 0;
+    double floorEnergy = 0, repairEnergy = 0;
+};
+constexpr const char* regionNames[] = {"core", "surface", "atmosphere"};
+
+// Scale against which the discrete divergence must be read. The diagnostic in
+// FiniteVolumeMHD differences the densitised field and divides by the mesh
+// spacing, so its absolute value grows like 1/(dr dtheta) at fixed field: the
+// 1e-10 bound inherited from grmhd_s7_loop is resolution dependent and cannot
+// be carried to a finer mesh unchanged. The scale below makes the test
+// resolution independent, so that it keeps checking what it is meant to
+// check, namely that the divergence stays at accumulated round-off.
+double divergenceScale(const ModeTorus& setup, const FiniteVolumeMHD& run) {
+    double scale = 0;
+    for (int j = 0; j < setup.g.nt; ++j) for (int i = 0; i < setup.g.nr; ++i) {
+        const double w = sqrtGamma(setup.radius(i), setup.colatitude(j));
+        const auto& b = run.cell(i, j).B;
+        scale = std::max(scale, std::max(w * std::abs(b[0]) / setup.dr,
+                                         w * std::abs(b[1]) / setup.dth));
+    }
+    return scale;
+}
+
+void audit(const ModeTorus& setup, const FiniteVolumeMHD& run, double mass0,
+           double energy0, const LimitCounts& start, double divScale) {
+    std::array<Region, 3> zones{};
+    for (int j = 0; j < setup.g.nt; ++j) for (int i = 0; i < setup.g.nr; ++i) {
+        const double rho = setup.torus.density(setup.radius(i), setup.colatitude(j));
+        auto& z = zones[rho >= .2 ? 0 : (rho > 1e-6 ? 1 : 2)];
+        const auto& e = run.thermalCounts(i, j);
+        ++z.cells;
+        z.floors += e.floors;
+        z.repairs += e.repairs;
+        z.floorEnergy += e.floorEnergy;
+        z.repairEnergy += e.repairEnergy;
+    }
+    const auto totals = run.counts();
+    double thermal = 0;
+    long long floors = 0, repairs = 0;
+    for (int i = 0; i < 3; ++i) {
+        const auto& z = zones[i];
+        floors += z.floors;
+        repairs += z.repairs;
+        thermal += z.floorEnergy + z.repairEnergy;
+        std::cout << regionNames[i] << " cells=" << z.cells << " floors=" << z.floors
+                  << " repairs=" << z.repairs << " floor_E/M0=" << z.floorEnergy / mass0
+                  << " repair_E/M0=" << z.repairEnergy / mass0 << "\n";
+    }
+    const double massResidual = (run.mass() - mass0 - run.boundaryMass() -
+                                 (totals.massAdded - start.massAdded)) / mass0;
+    const double energyResidual = (run.energy() - energy0 - run.boundaryEnergy() -
+                                   (totals.energyAdded - start.energyAdded)) / mass0;
+    // The field-free counter-test has no scale at all; there the absolute
+    // divergence is identically zero and the ratio must not become 0/0.
+    const double relativeDivergence = divScale > 0
+        ? run.peakDivergence() / divScale
+        : run.peakDivergence();
+    std::cout << "div=" << run.peakDivergence()
+              << " div_relative=" << relativeDivergence
+              << " mass_residual=" << massResidual
+              << " energy_residual=" << energyResidual
+              << " added_E/M0=" << totals.energyAdded / mass0
+              << " boundary_E/M0=" << run.boundaryEnergy() / mass0
+              << " rho,W,sigma=" << totals.density << ',' << totals.lorentz << ','
+              << totals.sigma << "\n";
+    if (!(std::abs(massResidual) < 1e-10 && std::abs(energyResidual) < 1e-10 &&
+          relativeDivergence < 1e-12 && floors == totals.energy &&
+          repairs == totals.energyRecovery))
+        throw std::runtime_error("Torus conservation or counter budget failed");
+    if (!(totals.density || totals.sigma || totals.lorentz) &&
+        std::abs(totals.energyAdded - thermal) > 1e-12 * mass0)
+        throw std::runtime_error("Incomplete thermal energy partition");
+}
+
+struct Options {
+    // Domain of the measurement. The inner radius dominates the CFL step
+    // through alpha/sqrt(g_theta theta), and the polar funnel contributes
+    // nothing but floor activity, so the default is a meridional patch around
+    // the equator. Both choices are bounded by control runs: --rin 1.2
+    // --rout 44 restores the domain of grmhd_s7_loop, whose inner boundary
+    // lies inside the horizon, and --wedge 1.5708 restores the full
+    // pole-to-pole wedge with its axis boundary conditions.
+    int nr = 64, nt = 46, samples = 24;
+    double rIn = 10, rOut = 26, time = 150, wedge = 0.7;
+    // With the paired difference the readjustment is no longer an additive
+    // offset, so the seed only has to stay linear: at the default end time the
+    // innermost ring gains about e^5, which keeps the perturbation under five
+    // per cent of v_A, and the fit window itself stays near one per cent. The
+    // run with the seed divided by ten checks that this is indeed linear.
+    double kappa = 1.0, wavelength = 3.6, seed = 3e-6;
+    double bandLo = 12, bandHi = 24;
+    double measureLo = 13, measureHi = 21;
+    // Threshold on the median ratio of the middle group. The default is the
+    // REGRESSION GUARD of the short CTest target, which runs at about nine
+    // cells per vertical wavelength and is not expected to be accurate. The
+    // physical threshold, 0.15, is fixed before measurement and applies to the
+    // finest long run only; it is passed explicitly with --tolerance 0.15.
+    double tolerance = 0.5;
+    // The growth rate is only asserted when --measure is given. The short
+    // CTest targets run at about nine cells per vertical wavelength, where the
+    // mode is numerically damped out of existence; asserting a rate there
+    // would mean either a meaningless threshold or a test that fails for
+    // reasons that have nothing to do with the physics. They guard the
+    // machinery instead: linear theory, the seeded eigenvector, the
+    // conservation and floor budgets, the divergence, and the stability
+    // counter-test, which is one-sided and therefore valid at any resolution.
+    bool design = false, verbose = false, measure = false;
+};
+
+// Reporting groups. The middle group carries the quantitative threshold: it is
+// the compromise between relativistic corrections (worse inwards) and WKB
+// locality plus available growth time (worse outwards).
+struct Group {
+    double rLo, rHi;
+    const char* name;
+};
+const Group kGroups[] = {{13, 15, "inner"}, {16, 18, "middle"}, {19, 21, "outer"}};
+
+int run(const Options& opt) {
+    checkLinearTheory();
+    ModeTorus setup(opt.nr, opt.nt, opt.rIn, opt.rOut, opt.wedge, opt.kappa,
+                    opt.wavelength, opt.seed, opt.bandLo, opt.bandHi);
+    ModeTorus background(opt.nr, opt.nt, opt.rIn, opt.rOut, opt.wedge, opt.kappa,
+                         opt.wavelength, 0.0, opt.bandLo, opt.bandHi);
+    const MHDLimits limits{true, 1e-7, 1e-9, 100, 50};
+    auto profile = [&](double r, double th) { return setup.at(r, th); };
+    auto plain = [&](double r, double th) { return background.at(r, th); };
+    FiniteVolumeMHD solver(setup.g, gammaGas, profile, limits);
+    FiniteVolumeMHD twin(background.g, gammaGas, plain, limits);
+    const double m0 = solver.mass(), e0 = solver.energy();
+    const auto counts0 = solver.counts();
+    const double halfHeight = 0.5 * opt.wavelength;
+    const double divScale = divergenceScale(setup, solver);
+
+    std::vector<Ring> rings;
+    for (int i = 0; i < opt.nr; ++i) {
+        const double r = setup.radius(i);
+        if (r < opt.measureLo || r > opt.measureHi) continue;
+        Ring ring;
+        ring.index = i;
+        buildRing(ring, setup, solver, halfHeight);
+        rings.push_back(std::move(ring));
+    }
+    if (rings.size() < 6) throw std::runtime_error("Too few measurement rings");
+
+    std::cout << std::setprecision(6)
+              << "grid=" << opt.nr << 'x' << opt.nt << " domain=[" << opt.rIn << ','
+              << opt.rOut << "] wedge=" << opt.wedge
+              << " dtheta=" << setup.dth << " K/Omega_target=" << opt.kappa
+              << " lambda=" << opt.wavelength << " k=" << setup.k
+              << " seed=" << opt.seed << " t_end=" << opt.time
+              << " rings=" << rings.size() << "\n";
+    for (const auto& ring : rings) {
+        const double cells = opt.wavelength /
+            (std::sqrt(sigmaOf(ring.r, pi / 2)) * setup.dth);
+        if (!opt.verbose && ring.index % 4) continue;
+        std::cout << "ring r=" << ring.r << " cells_per_lambda=" << cells
+                  << " Omega=" << ring.design.omega << " q=" << ring.design.q
+                  << " kappa2/Omega2=" << ring.design.kappa2 /
+                     (ring.design.omega * ring.design.omega)
+                  << " v_A=" << ring.va
+                  << " K/Omega=" << setup.k * ring.va / ring.design.omega
+                  << " s_pred/Omega=" << ring.sPred / ring.design.omega
+                  << " spread/Omega=[" << ring.spreadLo / ring.design.omega << ','
+                  << ring.spreadHi / ring.design.omega << ']'
+                  << " kH=" << setup.k * ring.scaleHeight
+                  << " beta=" << (ring.bz > 0
+                     ? 2 * (gammaGas - 1) * setup.torus(ring.r, pi / 2).u /
+                       (ring.bz * ring.bz)
+                     : std::numeric_limits<double>::infinity())
+                  << " s_pred*t_end=" << ring.sPred * opt.time
+                  << " cells=" << ring.probes.size() << "\n";
+    }
+    // The seeded state must be the eigenvector itself. A wrong relative phase
+    // or amplitude would still grow at roughly the right rate after the
+    // transient dies, so this is checked directly rather than inferred.
+    // The magnetic part of the seed comes from a discrete curl, so its error is
+    // second order in the cell phase k*dz = 2*pi/(cells per wavelength): about
+    // 4e-4 at forty cells and 5e-2 at nine. A flat tolerance would therefore
+    // either pass nothing on a coarse mesh or nothing useful on a fine one. The
+    // bound below follows that order, which also checks it: a sign error or a
+    // wrong amplitude is of order unity, far above it at every resolution.
+    int eigenFailures = 0;
+    for (const auto& ring : rings) {
+        if (!(ring.sPred > 0)) continue;
+        const double phase = setup.k * std::sqrt(sigmaOf(ring.r, pi / 2)) * setup.dth;
+        const double tolerance = 0.002 + 0.15 * phase * phase;
+        if (!checkSeededEigenvector(ring, solver, twin, setup.k, opt.seed, tolerance,
+                                    opt.verbose || opt.design))
+            ++eigenFailures;
+    }
+    if (eigenFailures)
+        throw std::runtime_error("Seeded state is not the channel eigenvector in " +
+                                 std::to_string(eigenFailures) + " rings");
+    if (opt.design) return 0;
+
+    const auto wall = std::chrono::steady_clock::now();
+    for (auto& ring : rings) sample(ring, solver, twin, 0);
+    for (int step = 1; step <= opt.samples; ++step) {
+        const double end = opt.time * step / opt.samples;
+        // The twin must follow the same time steps, otherwise the difference
+        // would also contain the mismatch between two time discretisations.
+        while (solver.time() < end) {
+            const double dt = std::min(end - solver.time(), solver.maxDt());
+            solver.step(dt);
+            twin.step(dt);
+        }
+        for (auto& ring : rings) sample(ring, solver, twin, solver.time());
+        if (liveDiagnostics()) {
+            std::ostringstream line;
+            line << "@step grid=" << opt.nr << 'x' << opt.nt << " x=" << solver.time()
+                 << " end=" << opt.time << " axis=t/M div=" << solver.peakDivergence();
+            for (const auto& g : kGroups) {
+                double gain = 0;
+                for (const auto& ring : rings)
+                    if (ring.r >= g.rLo && ring.r <= g.rHi && ring.amplitude.front() != 0)
+                        gain = std::max(gain, std::abs(ring.amplitude.back() /
+                                                       ring.amplitude.front()));
+                line << ' ' << g.name << "_gain=" << gain;
+            }
+            std::cout << line.str() << '\n' << std::flush;
+        }
+    }
+    const double seconds = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - wall).count();
+
+    bool ok = true;
+    std::vector<double> groupRatio(std::size(kGroups), 0.0);
+    for (size_t gi = 0; gi < std::size(kGroups); ++gi) {
+        const auto& g = kGroups[gi];
+        std::vector<double> ratios, measured, predicted;
+        int required = 0, missing = 0, unstable = 0;
+        double worstResidual = 0, maxGain = 0;
+        for (auto& ring : rings) {
+            if (ring.r < g.rLo || ring.r > g.rHi) continue;
+            fitGrowth(ring);
+            maxGain = std::max(maxGain, ring.gain);
+            if (!(ring.sPred > 0)) continue;
+            ++unstable;
+            // A ring is required to yield a fit only when the prediction says
+            // the window is reachable in the available time.
+            const bool reachable = ring.sPred * opt.time >= kGainHi * 0.55;
+            if (reachable) ++required;
+            if (!ring.fitted) {
+                if (reachable) ++missing;
+                continue;
+            }
+            ratios.push_back(ring.slope / ring.sPred);
+            measured.push_back(ring.slope / ring.design.omega);
+            predicted.push_back(ring.sPred / ring.design.omega);
+            worstResidual = std::max(worstResidual, ring.residual);
+            if (opt.verbose)
+                std::cout << "  fit r=" << ring.r << " s/Omega=" << ring.slope / ring.design.omega
+                          << " pred=" << ring.sPred / ring.design.omega
+                          << " ratio=" << ring.slope / ring.sPred
+                          << " log_residual=" << ring.residual
+                          << " dBdv=" << ring.dBdv
+                          << " dBdv_expected=" << -setup.k * ring.bz / ring.sPred << "\n";
+        }
+        groupRatio[gi] = median(ratios);
+        std::cout << "group " << g.name << " r=[" << g.rLo << ',' << g.rHi << ']'
+                  << " unstable_rings=" << unstable << " fitted=" << ratios.size()
+                  << " required=" << required << " missing=" << missing
+                  << " max_gain=" << maxGain;
+        if (unstable == 0) {
+            std::cout << " expected=stable\n";
+            // Counter-test: a wavenumber above the MRI cut-off must not grow.
+            if (!(maxGain < 1.5)) {
+                std::cout << "  stable control failed\n";
+                ok = false;
+            }
+            continue;
+        }
+        std::cout << " s_measured/Omega=" << median(measured)
+                  << " s_pred/Omega=" << median(predicted)
+                  << " median_ratio=" << groupRatio[gi]
+                  << " worst_log_residual=" << worstResidual << "\n";
+        if (opt.measure) {
+            if (missing > 0) ok = false;
+            if (!ratios.empty() && worstResidual > 0.25) ok = false;
+        }
+    }
+    // Quantitative criterion on the middle group only. No ordering is asserted
+    // across groups: with a fixed proper wavelength and a uniform theta mesh
+    // the cells per wavelength DECREASE outwards (dz = r dtheta) while the
+    // physical systematics, order v_phi^2 and 1/kH, both IMPROVE outwards.
+    // The two effects oppose each other, so the radial ordering of the total
+    // error is not predictable and must not be turned into an assertion. The
+    // numerical part is separated instead by the convergence study, which
+    // repeats this measurement at three theta resolutions.
+    const double innerError = std::abs(groupRatio[0] - 1);
+    const double middleError = std::abs(groupRatio[1] - 1);
+    const double outerError = std::abs(groupRatio[2] - 1);
+    if (groupRatio[1] != 0) {
+        std::cout << "criterion middle_error=" << middleError
+                  << " tolerance=" << opt.tolerance << " inner_error=" << innerError
+                  << " outer_error=" << outerError << "\n";
+        if (opt.measure && !(middleError < opt.tolerance)) ok = false;
+    }
+    audit(setup, solver, m0, e0, counts0, divScale);
+    std::cout << "seconds=" << seconds << " verdict=" << (ok ? "pass" : "fail") << "\n";
+    return ok ? 0 : 1;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    try {
+        Options opt;
+        for (int i = 1; i < argc; ++i) {
+            const std::string a = argv[i];
+            auto value = [&]() -> std::string {
+                if (i + 1 >= argc) throw std::invalid_argument("Missing value for " + a);
+                return argv[++i];
+            };
+            if (a == "--nt") opt.nt = std::stoi(value());
+            else if (a == "--nr") opt.nr = std::stoi(value());
+            else if (a == "--time") opt.time = std::stod(value());
+            else if (a == "--kappa") opt.kappa = std::stod(value());
+            else if (a == "--seed") opt.seed = std::stod(value());
+            else if (a == "--lambda") opt.wavelength = std::stod(value());
+            else if (a == "--samples") opt.samples = std::stoi(value());
+            else if (a == "--rin") opt.rIn = std::stod(value());
+            else if (a == "--rout") opt.rOut = std::stod(value());
+            else if (a == "--wedge") opt.wedge = std::stod(value());
+            else if (a == "--tolerance") opt.tolerance = std::stod(value());
+            else if (a == "--design") opt.design = true;
+            else if (a == "--verbose") opt.verbose = true;
+            else if (a == "--measure") opt.measure = true;
+            else throw std::invalid_argument("Unknown option " + a);
+        }
+        if (!(opt.nr >= 24 && opt.nt >= 32 && opt.time > 0 && opt.samples >= 8 &&
+              opt.kappa >= 0 && opt.wavelength > 0 && opt.seed > 0 &&
+              opt.rIn > 1 && opt.rOut > opt.rIn + 10 && opt.tolerance > 0 &&
+              opt.wedge > 0.2 && opt.wedge <= pi / 2 + 1e-4))
+            throw std::invalid_argument("Option out of range");
+        // A rounded 1.5708 on the command line must still mean the exact
+        // pole-to-pole wedge, where the axis boundary conditions apply.
+        opt.wedge = std::min(opt.wedge, pi / 2);
+        return run(opt);
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << "\n";
+        return 1;
+    }
+}

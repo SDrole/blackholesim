@@ -1,0 +1,65 @@
+#pragma once
+#include "MagneticFluid.hpp"
+#include "KerrMHDPoint.hpp"
+#include "AxisGRHD.hpp"
+#include "MHDLimits.hpp"
+#include <functional>
+#include <vector>
+
+namespace grmhd {
+// Azimuthal transport operator at fixed (r,theta) in ingoing Kerr-Schild.
+struct AzimuthRing { int cells; double r,theta,spin; };
+// Unit Cartesian interval/square or an axisymmetric Kerr-Schild wedge.
+class FiniteVolumeMHD {
+public:
+    struct ThermalCounts {
+        long long floors=0, repairs=0;
+        double floorEnergy=0, repairEnergy=0;
+    };
+    using Profile=std::function<MagneticPrimitive(double,double)>;
+    using LocalSource=std::function<MHDState(const MagneticPrimitive&)>;
+    FiniteVolumeMHD(int nx,int ny,double gamma,const Profile& initial);
+    // Periodic unit column with a cell-local forcing at each RK stage.
+    FiniteVolumeMHD(int nx,double gamma,const Profile& initial,LocalSource source);
+    FiniteVolumeMHD(AzimuthRing ring,double gamma,const std::function<MagneticPrimitive(double)>& initial);
+    FiniteVolumeMHD(AxisGrid grid,double gamma,const Profile& initial,MHDLimits limits={});
+    const LimitCounts& counts() const {return counts_;}
+    // Available when the Kerr floor policy is enabled. Includes initialization
+    // and both recovery stages of every accepted timestep.
+    const ThermalCounts& thermalCounts(int i,int j) const {return thermalCounts_.at(j*nx_+i);}
+    void step(double dt);
+    void advanceTo(double end);
+    double maxDt() const;
+    double divergence() const;
+    double peakDivergence() const {return peakDivergence_;}
+    double time() const {return time_;}
+    double mass() const;
+    double energy() const;
+    double boundaryEnergy() const {return boundaryEnergy_;}
+    double boundaryMass() const {return boundaryMass_;}
+    const MagneticPrimitive& cell(int i,int j=0) const {return primitives_.at(j*nx_+i);}
+    void disableCTForTest() {ct_=false;}
+    void doubleRepairHeatingForTest() {doubleRepairHeating_=true;}
+private:
+    using State=std::array<double,8>;
+    int index(int i,int j) const;
+    struct BoundaryFlux {double mass=0,energy=0;};
+    BoundaryFlux rhs(const std::vector<MagneticPrimitive>& p,std::vector<State>& result) const;
+    LimitCounts recover(std::vector<State>& state,std::vector<MagneticPrimitive>& p,
+                        std::vector<ThermalCounts>& cells) const;
+    int nx_,ny_;
+    IdealGasEOS eos_;
+    bool ct_=true;
+    LocalSource columnSource_;
+    bool doubleRepairHeating_=false;
+    double time_=0,peakDivergence_=0;
+    std::vector<State> state_;
+    std::vector<MagneticPrimitive> primitives_;
+    std::vector<KerrMHDPoint> centers_,xFaces_,yFaces_;
+    MHDLimits limits_;
+    LimitCounts counts_;
+    std::vector<ThermalCounts> thermalCounts_;
+    bool northAxis_=false,southAxis_=false,azimuthRing_=false;
+    double dx_=0,dy_=0,kerrDt_=0,boundaryMass_=0,boundaryEnergy_=0;
+};
+}
