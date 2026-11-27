@@ -4,3 +4,19 @@ output/
 *.log
 grmhd_s3_snapshot.h5
 *.h5
+
+# Local outputs and identifying data
+*.csv
+*.mp4
+*.mov
+*.avi
+*.key
+*secret*
+*sk-or-v1*
+renders/
+__pycache__/
+*.pyc
+
+# Agent instruction files: local tooling, never published
+AGENTS.md
+CLAUDE.md
