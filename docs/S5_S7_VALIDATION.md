@@ -28,11 +28,13 @@ vecteur propre, les bilans et le contre-test de stabilité. L'option `--measure`
 active les seuils sur le taux.
 
 ~~~powershell
-# Trio de convergence en theta : 16 / 32 / 48 cellules par longueur d'onde
-# verticale dans la bande mediane r = 16 a 18
+# Quatuor de convergence en theta : 16 / 32 / 48 / 64 cellules par longueur
+# d'onde verticale dans la bande mediane r = 16 a 18. Le dernier coute
+# environ 97 min sur ce CPU.
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 106 --time 300 --verbose
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --time 300 --verbose
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 318 --time 300 --tolerance 0.15 --verbose
+.\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 424 --time 300 --tolerance 0.15 --verbose
 # Independance vis-a-vis de l'amplitude de la graine
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --time 300 --seed 3e-7 --verbose
 # Contre-tests : nombre d'onde au-dela de la coupure, puis champ nul
@@ -40,6 +42,8 @@ active les seuils sur le taux.
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --kappa 0 --nt 212 --time 150 --verbose
 # Temps double a resolution fixe, pour separer la resolution verticale du
 # temps ecoule en unites de 1/Omega. Graine abaissee pour rester lineaire.
+# ATTENTION : cette commande AVORTE a t = 572,9 M sur le bord radial
+# interne et ne rend aucune mesure. Voir la section dediee.
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --time 600 --seed 1e-8 --verbose
 # Controles de domaine. Le coin polaire complet exige aussi le domaine
 # radial penetrant l'horizon, sinon le tunnel polaire ne peut pas
@@ -52,7 +56,7 @@ active les seuils sur le taux.
 
 `--compare` lance deux évolutions avec des planchers thermiques différents. `--repair-control` double l'incrément d'énergie de chaque réparation en conservant le même plancher. `--map` exporte le calcul nominal cellule par cellule. Les résultats détaillés de CTest restent dans `build/mhd-cpu/Testing/Temporary/LastTest.log`. Pour régénérer les 900 lignes de référence, exécuter `python grmhd/magnetic_oracle.py` puis `ctest --test-dir build/mhd-cpu -V -R grmhd_s5_magnetic`. Le test ordinaire lit la table livrée.
 
-**Régression finale : 18/18 en 92,49 s** avec deux tests simultanés, dont écriture et relecture HDF5. Bondi–Michel à 512 cellules retrouve 1,54e−5 sur ρ et 4,20e−4 sur le débit maximal à t=500 M. Le tore hydro à 120×72 retrouve 0,360 % d'erreur de densité au cœur et 0,993 % en surface à T. Les deux contre-tests S4 passent également. Le temps de la suite inclut les pilotes magnétiques courts et la colonne locale. Les essais longs du tore se relancent par les commandes dédiées ci-dessus.
+**Régression finale : 20/20 en 115,58 s** avec deux tests simultanés, dont écriture et relecture HDF5. Bondi–Michel à 512 cellules retrouve 1,54e−5 sur ρ et 4,20e−4 sur le débit maximal à t=500 M. Le tore hydro à 120×72 retrouve 0,360 % d'erreur de densité au cœur et 0,993 % en surface à T. Les deux contre-tests S4 passent également. Le temps de la suite inclut les pilotes magnétiques courts et la colonne locale. Les essais longs du tore se relancent par les commandes dédiées ci-dessus.
 
 ## S5 — variables magnétiques
 
@@ -294,6 +298,7 @@ fixée avant mesure : gain entre e^0,6 et e^3,0, au moins 5 échantillons.
 | 106 | 19,5 / 16,1 / 13,6 | **0,8325** (8/8) | non mesurable (2/8) | aucune croissance (0/8) |
 | 212 | 39,0 / 32,1 / 27,3 | **1,0376** (8/8) | **0,7022** (8/8) | non mesurable (4/8) |
 | 318 | 58,5 / 48,2 / 40,9 | **1,0525** (8/8) | **0,8473** (8/8) | **0,2748** (8/8) |
+| 424 | 78,0 / 64,2 / 54,6 | **1,0594** (8/8) | **0,8919** (8/8) | **0,3984** (8/8) |
 
 Le nombre entre parenthèses est le nombre d'anneaux ayant produit un
 ajustement exploitable sur le nombre d'anneaux instables. **Un groupe
@@ -302,10 +307,43 @@ rapport médian de 1,08, mais sur 2 anneaux sur 8, les six autres oscillant.
 C'est un artefact de sélection par la fenêtre de gain, et le test le rejette
 par la condition `missing = 0`. Ce 1,08 ne figure pas comme résultat.
 
-Qualité des ajustements, mesurée par le résidu logarithmique maximal : 0,034 à
-0,081 dans la bande interne, 0,068 à 0,124 dans la médiane, jusqu'à 0,249 dans
-l'externe. **Le résidu diagnostique lui-même le problème** : dans la bande
-externe les séries ne sont pas des exponentielles.
+Qualité des ajustements, mesurée par le résidu logarithmique maximal. À nt=318 :
+0,034 à 0,081 dans la bande interne, 0,068 à 0,124 dans la médiane, jusqu'à 0,249
+dans l'externe. À nt=424 : 0,033 à 0,082, puis 0,067 à 0,128, puis **0,123 à
+0,417**. **Le résidu diagnostique lui-même le problème** : dans la bande externe
+les séries ne sont pas des exponentielles, et raffiner le maillage ne les y
+ramène pas — il **dégrade** le résidu externe de 0,249 à 0,417, le transitoire
+non exponentiel y étant désormais résolu au lieu d'être amorti numériquement.
+Deux anneaux externes rendent même une pente négative, −0,116 Ω à r = 20,625 à
+nt=424 comme −0,150 Ω à nt=318 : la projection n'y suit aucun mode croissant
+unique, et leur médiane de bande ne décrit aucun taux.
+
+Vérification indépendante de l'identification du mode, à nt=424 : le rapport
+δB/δv réellement mesuré dans la fenêtre d'ajustement, comparé au −k·b_z/s
+qu'impose le vecteur propre. Il tombe à **0,2 à 1,9 %** de la valeur prédite
+dans la bande médiane, contre 12 à 17 % dans l'interne et 11 à 73 % dans
+l'externe. Le déficit de taux de 10,8 % de la bande médiane n'est donc **pas**
+une erreur d'identification : c'est bien le mode canal local qui y croît, avec
+la structure propre attendue à 2 % près. Que la bande interne, dont le taux
+est le mieux accordé, porte une structure propre **moins** bonne que celle de
+la médiane n'est pas expliqué ici et reste un point ouvert.
+
+### Ordre de convergence observé
+
+Les trois grilles exploitables de la bande médiane, 0,7022 puis 0,8473 puis
+0,8919, donnent des incréments de 0,1451 puis 0,0445. En posant
+rapport(h) = A − B·h^p avec h = 1/nt, ces trois points fixent **p = 2,36** et
+une limite **A = 0,938**, soit un écart résiduel de 0,062. La bande interne,
+1,0376 puis 1,0525 puis 1,0594, donne p = 1,19 et A = 1,077, soit 0,077.
+
+Ces deux extrapolations sont **indicatives et non mesurées** : trois points
+pour trois paramètres, donc zéro degré de liberté et aucun résidu à examiner.
+L'ordre de 1,19 de la bande interne est de plus trop bas pour un schéma
+d'ordre deux sur un problème lisse, ce qui suggère que sa dérive résiduelle
+n'obéit pas à une seule loi de puissance. Les tester exige une cinquième
+grille : nt=530 prédit 0,911 dans la bande médiane et 1,063 dans l'interne,
+pour environ trois heures de CPU. **Rien dans le verdict ne repose sur cette
+extrapolation.**
 
 ### Ce que la résolution contrôle et ce qu'elle ne contrôle pas
 
@@ -316,6 +354,12 @@ pas la seule variable de contrôle. La seconde est le **temps écoulé en unité
 de Ω⁻¹** : 5,43 dans la bande interne, 3,84 dans la médiane, 2,85 dans
 l'externe. La bande externe n'a pas eu le temps de s'installer en croissance
 exponentielle, ce que son résidu logarithmique de 0,25 confirme indépendamment.
+
+La quatrième grille le confirme de la manière la plus directe : à nt=424 la
+bande externe dispose de 54,6 cellules par longueur d'onde, **plus que la
+bande interne n'en avait à nt=212** où elle rendait déjà 1,0376 avec 39,0, et
+son rapport ne vaut toujours que 0,398 pour un résidu de 0,417. Ce n'est donc
+pas la résolution qui lui manque.
 
 Contrôle de résolution radiale à nt=212 : nr=40 donne 1,1142 dans la bande
 interne contre 1,0376 à nr=64, et 0,6804 contre 0,7022 dans la médiane. La
@@ -339,6 +383,33 @@ champ bien avant les bords θ et qu'aucun tunnel polaire n'est simulé. Le
 contrôle correct combine les deux domaines, `--wedge 1.5708 --rin 1.2
 --rout 44 --nr 96`, et coûte environ deux heures à résolution utile sur ce
 CPU : **il reste à faire**.
+
+### Temps doublé — second échec instructif
+
+Le run à temps doublé, `--nt 212 --time 600 --seed 1e-8`, devait séparer la
+résolution verticale du temps écoulé en Ω⁻¹ en portant la bande externe de
+2,85 à 5,7 Ω⁻¹. Il **avorte à t = 572,9 M**, à 95 % du parcours, sans rendre
+aucune mesure : `MHD recovery cell 11392 t=572.890213 D <= 0`.
+
+Avec l'indexation `j·nr + i` de `FiniteVolumeMHD`, la cellule 11392 vaut
+i = 0, j = 178 : le **premier anneau radial**, r ≈ 10,125, à θ ≈ 2,05 rad, soit
+0,48 rad sous l'équateur et près du bord θ sud. C'est l'atmosphère ténue du
+bord radial interne, là où le raccord en ρ_FM a déjà annulé le champ, à plus
+de trois unités de masse des anneaux mesurés.
+
+La cause est la même que pour le coin polaire : **le bord radial interne est à
+r = 10, hors horizon et non causalement exclu.** À t = 300 M il tient ; à
+t = 573 M l'atmosphère y a assez dérivé pour que l'inversion échoue. Le contrat
+`RecoveryFailurePolicy::Abort` fait alors tomber tout le run, bandes saines
+comprises. C'est le comportement voulu : la mesure n'est pas sauvée par le
+fait que la défaillance soit loin du cœur.
+
+**Conséquence : la question « résolution ou temps écoulé » n'est pas tranchée
+directement.** Elle ne l'est que par les deux arguments indirects ci-dessus,
+l'échec du test d'effondrement à résolution égale et le résidu logarithmique
+externe. Le test direct réalisable est `--time 540`, sous le temps de
+défaillance, qui porte la bande externe à environ 5,1 Ω⁻¹, soit ce dont la
+bande interne dispose à t = 300 M. Il n'a pas été fait.
 
 ### Contre-tests
 
@@ -364,6 +435,7 @@ Mesurés sur la branche ensemencée, mêmes masques de région que
 | 64×106 | 2,04e−15 | 4,10e−17 | 3,50e−13 | 0 | 0, 0, 0 |
 | 64×212 | −1,32e−15 | −1,40e−16 | 5,12e−13 | 0 | 0, 0, 0 |
 | 64×318 | −2,65e−15 | 1,06e−16 | 7,09e−13 | 0 | 0, 0, 0 |
+| 64×424 | −4,21e−16 | 1,39e−16 | 5,11e−13 | 0 | 0, 0, 0 |
 
 Le cœur du tore ne subit **aucune** intervention de plancher sur ces durées, et
 aucun plafond de densité, de facteur de Lorentz ou de magnétisation ne se
@@ -378,7 +450,9 @@ maillage plus fin : elle serait franchie à nt=318 pour une raison purement
 arithmétique. La version normalisée divise par max(√γ|B^r|/dr, √γ|B^θ|/dθ) et
 exige moins de 1e−12, ce qui teste bien ce qu'elle prétend tester : que la
 divergence reste à l'arrondi accumulé. Les valeurs absolues correspondantes
-sont 1,94e−11, 3,65e−11 et 7,58e−11.
+sont 1,94e−11, 3,65e−11, 7,58e−11 et 7,28e−11 ; la quatrième
+ne poursuit pas la croissance des trois premières, ce qui ne change rien à
+l'argument puisque le critère est la version normalisée.
 
 ### Verdict
 
@@ -386,38 +460,74 @@ Le seuil avait été fixé **avant mesure** à 0,15 sur la médiane de la bande
 r = 16 à 18 à la grille la plus fine, avec un budget d'erreur annoncé de
 l'ordre de v_φ² et de 1/kH.
 
-* **Bande déclarée, r = 16 à 18, nt=318 : écart 0,1527 pour une tolérance de
-  0,15. Le seuil est manqué de 0,003.** Le seuil n'est pas déplacé. Cette
-  bande n'est pas convergée : son rapport passe de 0,7022 à 0,8473 entre 32 et
-  48 cellules par longueur d'onde et continue de monter.
-* **Bande interne, r = 13 à 15 : rapport 1,0376 puis 1,0525 à 39 et 58
-  cellules par longueur d'onde, soit un écart de 5,3 % convergé en
-  résolution.** Les ajustements y sont des exponentielles propres, résidu
-  logarithmique 0,034 à 0,081, et le temps écoulé y vaut 5,4 Ω⁻¹. Cette bande
-  satisfait la tolérance de 0,15 avec de la marge.
+* **Bande déclarée, r = 16 à 18, nt=424 : écart 0,1081 pour une tolérance de
+  0,15. Le seuil est tenu.** Ni le seuil ni la bande n'ont été déplacés :
+  c'est la grille qui a été affinée d'un cran, de 48,2 à 64,2 cellules par
+  longueur d'onde, après l'écart de 0,1527 constaté à nt=318.
+* **Cette quatrième grille était annoncée avant d'être calculée.** La version
+  précédente de ce document, au commit `ed9239c`, la nommait déjà dans ses
+  limites restantes : « Une grille à nt=424 coûterait environ deux heures sur
+  ce CPU et n'a pas été faite. » Elle n'a donc pas été choisie après coup pour
+  franchir la ligne, et le point est vérifiable dans l'historique git. Il
+  importe, parce que la suite des rapports est monotone croissante vers 1 :
+  raffiner améliore mécaniquement le chiffre, et sans cet engagement préalable
+  le franchissement ne vaudrait rien.
+* **La limite extrapolée tient le seuil elle aussi**, à 0,062 pour l'ordre
+  observé de 2,36. C'est une confirmation, pas une mesure, et le verdict ne
+  s'y appuie pas.
+* **Mais `grmhd_s7_mri_torus --measure` rend toujours `fail` à nt=424**, sur
+  une garde différente et elle aussi pré-déclarée : le résidu logarithmique
+  maximal doit rester sous 0,25 dans chaque bande mesurée, et la bande externe
+  donne 0,4166. Cette garde ne porte pas sur l'accord des taux mais sur la
+  qualité des ajustements. Elle n'est pas déplacée non plus, et sa portée sur
+  les trois bandes n'est pas restreinte après coup à la seule bande déclarée.
+  À nt=318 cette même garde passait de justesse, à 0,2489 pour 0,25.
+* **Bande interne, r = 13 à 15 : 1,0376 puis 1,0525 puis 1,0594** à 39, 58 et
+  78 cellules par longueur d'onde. **Correction par rapport à la version
+  précédente de ce document**, qui la déclarait « convergée en résolution » :
+  elle dérive encore, de +0,7 % au dernier raffinement après +1,5 % au
+  précédent. L'écart à retenir est donc **5,9 % à la grille la plus fine**, et
+  non 5,3 %, et le mot « convergée » est retiré. Les ajustements y restent des
+  exponentielles propres, résidu 0,033 à 0,082, et le temps écoulé y vaut
+  5,4 Ω⁻¹. Cette bande satisfait la tolérance de 0,15 avec de la marge.
 
-Le taux mesuré **excède** la prédiction newtonienne locale de 5,3 %, et la
-convergence se fait par le bas en traversant 1 vers 40 cellules par longueur
-d'onde. Le signe et l'amplitude de cet excès sont cohérents avec les deux
-approximations assumées de la référence : dynamique locale non relativiste,
-d'ordre v_φ² = 6,4 % dans cette bande, et localité WKB, d'ordre 1/kH = 9,1 %.
+Le taux mesuré **excède** la prédiction newtonienne locale de 5,9 % dans la
+bande interne et lui est **inférieur** de 10,8 % dans la médiane. Les deux
+écarts sont bornés en module par les deux approximations assumées de la
+référence — dynamique locale non relativiste, d'ordre v_φ², et localité WKB,
+d'ordre 1/kH, soit 6,4 % et 9,1 % à l'intérieur, 4,8 % et 6,8 % au milieu —
+mais **ils sont de signes opposés**, et ce budget ne prédit aucun signe. Il
+borne l'écart, il ne l'explique pas. La dérive résiduelle en résolution des
+deux bandes, de signes opposés elle aussi, interdit d'attribuer la différence
+à la seule physique.
 
-Donc : **le critère A est mesuré quantitativement sur le tore de Kerr et
-l'accord est de 5,3 % dans la bande où la mesure est convergée, mais le seuil
-pré-déclaré sur la bande pré-déclarée est manqué de 0,003.** S7 n'est pas
-déclaré validé sur cette base.
+Donc : **le seuil pré-déclaré de 0,15 sur la bande pré-déclarée est tenu à la
+quatrième grille, à 0,1081, mais la cible `grmhd_s7_mri_torus --measure` rend
+`fail` sur la garde de résidu de la bande externe.** S7 n'est pas déclaré
+validé. L'obstacle a changé de nature : ce n'est plus l'accord des taux dans
+la bande déclarée, c'est le fait que la bande externe ne soit pas, à 300 M, en
+croissance exponentielle — ce qui demande du temps d'évolution et non du
+maillage, et ce que le run à temps doublé devait établir avant d'avorter.
 
 ### Limites restantes de cette mesure
 
-* La bande médiane demande davantage que 48 cellules par longueur d'onde
-  verticale. Une grille à nt=424 coûterait environ deux heures sur ce CPU et
-  n'a pas été faite.
-* La bande externe demande davantage de temps, pas de résolution. À 2,85 Ω⁻¹
-  la série n'est pas exponentielle.
+* La bande médiane n'est pas convergée à 64,2 cellules par longueur d'onde
+  verticale : 0,8919 à nt=424 après 0,8473 à nt=318, la montée se poursuit.
+  Tester l'extrapolation à 0,938 demande une cinquième grille, nt=530, soit
+  environ trois heures sur ce CPU. Elle n'a pas été faite.
+* La bande externe demande davantage de temps, pas de résolution : elle dispose
+  à nt=424 de 54,6 cellules par longueur d'onde, plus que la bande interne à
+  nt=212, et reste à 0,398 avec un résidu de 0,417. À 2,85 Ω⁻¹ la série n'est
+  pas exponentielle, et c'est cette bande qui fait échouer la cible.
+* Le test direct du temps écoulé reste à faire. Le run à `--time 600` avorte à
+  t = 572,9 M sur le bord radial interne. Le remplaçant est `--time 540`, qui
+  porte la bande externe à environ 5,1 Ω⁻¹ sous le temps de défaillance, pour
+  environ 70 min. Il n'a pas été fait.
 * La référence analytique est **newtonienne locale** avec la loi de rotation
   relativiste. La relation de dispersion relativiste complète dans le repère
-  comobile n'est pas dérivée ici, et l'écart de 5,3 % n'est donc pas décomposé
-  entre ses causes, seulement borné par elles.
+  comobile n'est pas dérivée ici, et les écarts de +5,9 % et −10,8 % ne sont donc
+  pas décomposés entre leurs causes, seulement bornés en module par elles.
+  Leurs signes opposés restent inexpliqués.
 * Le domaine par défaut est un morceau méridien : bord radial interne à r=10,
   donc **hors horizon et non causalement exclu**, et bords θ à ±0,7 rad où le
   champ est nul par le raccord en ρ_FM. La différence appariée annule le fond,

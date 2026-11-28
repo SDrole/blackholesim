@@ -709,8 +709,9 @@ atmosphérique de 21,8 %.
 Le Qθ médian atteint 1,68 sur la grille la plus fine. Le taux MRI mesuré dans
 une colonne locale périodique atteint 0,74925 Ω pour 0,75 Ω analytique.
 
-**Critère A mesuré sur le tore le 27 novembre 2026, seuil pré-déclaré manqué
-de 0,003.** La boucle β≈100 subit son champ, donc sa longueur d'onde, donc son
+**Critère A mesuré sur le tore, quatre grilles au 28 novembre 2026 : le seuil
+pré-déclaré est tenu à nt=424, mais la cible rend toujours `fail` sur la bande
+externe.** La boucle β≈100 subit son champ, donc sa longueur d'onde, donc son
 coût. `grmhd_s7_mri_torus` choisit les deux : champ vertical en bande radiale
 construit par potentiel, normalisé pour que K/Ω = k v_A/Ω soit constant sur la
 bande, et graine égale au vecteur propre exact du mode canal local. Cette
@@ -728,33 +729,50 @@ l'état cellule par cellule. Et comme Ω varie de 12 % sur deux unités de masse
 en rayon, l'ajustement est fait **anneau par anneau** : une bande large mélange
 des taux différents et sa pente tardive dérive vers l'anneau le plus rapide.
 
-| Bande | 19,5 / 16,1 / 13,6 cell. par λ | 39,0 / 32,1 / 27,3 | 58,5 / 48,2 / 40,9 |
-|---|---:|---:|---:|
-| r = 13 à 15 | 0,8325 | 1,0376 | **1,0525** |
-| r = 16 à 18 | non mesurable | 0,7022 | **0,8473** |
-| r = 19 à 21 | aucune croissance | non mesurable | 0,2748 |
+| Bande | 19,5 / 16,1 / 13,6 cell. par λ | 39,0 / 32,1 / 27,3 | 58,5 / 48,2 / 40,9 | 78,0 / 64,2 / 54,6 |
+|---|---:|---:|---:|---:|
+| r = 13 à 15 | 0,8325 | 1,0376 | 1,0525 | **1,0594** |
+| r = 16 à 18 | non mesurable | 0,7022 | 0,8473 | **0,8919** |
+| r = 19 à 21 | aucune croissance | non mesurable | 0,2748 | **0,3984** |
 
-Rapport médian s_mesuré/s_prédit, grilles 64×106, 64×212 et 64×318, 300 M
-d'évolution. La bande interne est **convergée en résolution avec 5,3 % d'écart**
-à la relation de dispersion locale évaluée sur la loi de rotation du tore, avec
-des résidus logarithmiques de 0,034 à 0,081. Le seuil avait été fixé avant
-mesure à 0,15 sur la bande médiane à la grille la plus fine : elle rend 0,1527.
-Le seuil n'est pas déplacé et S7 n'est pas déclaré validé.
+Rapport médian s_mesuré/s_prédit, grilles 64×106 à 64×424, 300 M d'évolution.
+Le seuil avait été fixé avant mesure à 0,15 sur la bande médiane à la grille la
+plus fine. À nt=318 elle rendait 0,1527, soit 0,003 de trop ; **à nt=424 elle
+rend 0,1081 et le seuil est tenu**, sans que le seuil ni la bande n'aient été
+touchés, et sur une quatrième grille déjà nommée au commit `ed9239c` avant
+d'être calculée. **La cible rend néanmoins `fail`**, sur une garde distincte et
+elle aussi pré-déclarée : le résidu logarithmique maximal de chaque bande doit
+rester sous 0,25, et la bande externe donne 0,4166. S7 n'est pas déclaré
+validé, et l'obstacle a changé de nature.
 
-La résolution verticale n'est pas la seule variable de contrôle : à 40 cellules
-par longueur d'onde la bande interne donne 1,04 et l'externe 0,27. La seconde
-variable est le temps écoulé en Ω⁻¹, qui vaut 5,4 à l'intérieur et 2,9 à
-l'extérieur. Contre-tests : au-delà de la coupure √(2q)Ω, à K/Ω = 2,4, le gain
-maximal vaut **exactement 1,000** dans les trois bandes ; à champ nul, 1,005 ;
-et diviser la graine par dix change le taux de 7e−4 Ω pour un seuil de 0,02 Ω.
-Bilans fermés à 2,6e−15 sur la masse et 1,1e−16 sur l'énergie, zéro plancher
-au cœur, zéro plafond de densité, de Lorentz ou de magnétisation.
+La bande interne donne 5,9 % d'écart à la relation de dispersion locale
+évaluée sur la loi de rotation du tore, résidus 0,033 à 0,082. Elle n'est plus
+annoncée comme convergée : elle dérive encore de +0,7 % au dernier
+raffinement. La médiane est 10,8 % **sous** la prédiction quand l'interne est
+5,9 % **au-dessus** : le budget d'erreur annoncé, v_φ² et 1/kH, borne les deux
+en module mais ne prédit aucun signe.
 
-Restent ouverts : la bande médiane au-delà de 48 cellules par longueur d'onde,
-la bande externe au-delà de 3 Ω⁻¹, la relation de dispersion relativiste
-complète dans le repère comobile, les diagnostics à l'horizon et les séries de
-Porth, l'export HDF5 des états courbes, et le 3D sans lequel la turbulence
-entretenue est interdite par Cowling.
+La résolution verticale n'est pas la seule variable de contrôle : à nt=424 la
+bande externe dispose de 54,6 cellules par longueur d'onde, plus que la bande
+interne à nt=212 où elle rendait déjà 1,0376, et elle reste à 0,398. La
+seconde variable est le temps écoulé en Ω⁻¹, qui vaut 5,4 à l'intérieur et 2,9
+à l'extérieur. Le run à temps doublé qui devait le prouver directement
+**avorte à t = 572,9 M**, sur le bord radial interne placé hors horizon à
+r = 10 ; `--time 540` reste à faire.
+
+Contre-tests : au-delà de la coupure √(2q)Ω, à K/Ω = 2,4, le gain maximal vaut
+**exactement 1,000** dans les trois bandes ; à champ nul, 1,005 ; et diviser la
+graine par dix change le taux de 7e−4 Ω pour un seuil de 0,02 Ω. Bilans fermés,
+sur les quatre grilles, à 2,6e−15 au plus sur la masse et 1,4e−16 au plus sur
+l'énergie, zéro plancher au cœur, zéro plafond de densité, de Lorentz ou de
+magnétisation.
+
+Restent ouverts : la bande médiane au-delà de 64 cellules par longueur d'onde,
+la bande externe au-delà de 3 Ω⁻¹ et la garde de résidu qu'elle fait échouer,
+la relation de dispersion relativiste complète dans le repère comobile, les
+diagnostics à l'horizon et les séries de Porth, l'export HDF5 des états
+courbes, et le 3D sans lequel la turbulence entretenue est interdite par
+Cowling.
 [Masques, budgets régionaux, sensibilité, résolution et critère A](S5_S7_VALIDATION.md)
 
 ### ⚠️ 2D d'abord, mais 3D obligatoire à terme
