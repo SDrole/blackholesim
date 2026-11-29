@@ -756,9 +756,12 @@ La résolution verticale n'est pas la seule variable de contrôle : à nt=424 la
 bande externe dispose de 54,6 cellules par longueur d'onde, plus que la bande
 interne à nt=212 où elle rendait déjà 1,0376, et elle reste à 0,398. La
 seconde variable est le temps écoulé en Ω⁻¹, qui vaut 5,4 à l'intérieur et 2,9
-à l'extérieur. Le run à temps doublé qui devait le prouver directement
-**avorte à t = 572,9 M**, sur le bord radial interne placé hors horizon à
-r = 10 ; `--time 540` reste à faire.
+à l'extérieur. Les deux runs qui devaient le prouver directement échouent
+sur le même bord radial interne, placé hors horizon à r = 10 : `--time 600`
+**avorte à t = 572,9 M**, et `--time 540` termine mais quitte le régime
+linéaire, avec 266 660 planchers au cœur contre zéro à 300 M. Le montage par
+défaut tient 300 M et se dégrade entre 300 et 460 M ; toute mesure plus
+longue exige `--rin 1.2`, avec nr=172 pour ne pas dégrader dr au passage.
 
 Contre-tests : au-delà de la coupure √(2q)Ω, à K/Ω = 2,4, le gain maximal vaut
 **exactement 1,000** dans les trois bandes ; à champ nul, 1,005 ; et diviser la

@@ -43,8 +43,11 @@ active les seuils sur le taux.
 # Temps double a resolution fixe, pour separer la resolution verticale du
 # temps ecoule en unites de 1/Omega. Graine abaissee pour rester lineaire.
 # ATTENTION : cette commande AVORTE a t = 572,9 M sur le bord radial
-# interne et ne rend aucune mesure. Voir la section dediee.
+# interne et ne rend aucune mesure. Son remplacant a 540 M termine, mais
+# quitte le regime lineaire : planchers au coeur et plafonds de
+# magnetisation. Il ne mesure rien non plus. Voir la section dediee.
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --time 600 --seed 1e-8 --verbose
+.\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --time 540 --seed 1e-8 --verbose
 # Controles de domaine. Le coin polaire complet exige aussi le domaine
 # radial penetrant l'horizon, sinon le tunnel polaire ne peut pas
 # s'evacuer : voir la section dediee. Puis la resolution radiale.
@@ -384,7 +387,7 @@ contrôle correct combine les deux domaines, `--wedge 1.5708 --rin 1.2
 --rout 44 --nr 96`, et coûte environ deux heures à résolution utile sur ce
 CPU : **il reste à faire**.
 
-### Temps doublé — second échec instructif
+### Temps allongé — deux échecs instructifs, une seule cause
 
 Le run à temps doublé, `--nt 212 --time 600 --seed 1e-8`, devait séparer la
 résolution verticale du temps écoulé en Ω⁻¹ en portant la bande externe de
@@ -404,12 +407,68 @@ t = 573 M l'atmosphère y a assez dérivé pour que l'inversion échoue. Le cont
 comprises. C'est le comportement voulu : la mesure n'est pas sauvée par le
 fait que la défaillance soit loin du cœur.
 
+Le remplaçant, `--time 540`, placé sous le temps de défaillance, **termine
+sans avorter en 53,6 min et ne mesure rien.** Les invariants surveillés le
+condamnent, et c'est leur rôle.
+
+| Diagnostic | t = 300 M | t = 540 M |
+|---|---:|---:|
+| planchers au cœur | 0 | 266 660 |
+| réparations au cœur | 0 | 266 652 |
+| plafonds W puis σ | 0 puis 0 | 12 147 puis 741 090 |
+| énergie ajoutée / M₀ | 2,9e−7 | **1,98** |
+| gain maximal, bande interne | 214 | **1,2e7** |
+
+Même grille, même domaine, même coin θ, même longueur d'onde ; seules changent
+la durée et la graine, laquelle est 300 fois **plus petite**, donc plus
+linéaire. La théorie linéaire prédit des gains de e^9,43, e^6,79 et e^5,10
+selon la bande ; le run en rend 1,2e7, 3,4e6 et 1,3e6, soit trois à quatre
+ordres de grandeur de trop **dans les trois bandes à la fois**. Ce n'est donc
+pas une saturation locale du mode canal, c'est une contamination globale, et
+à r = 14,875 le rapport δB/δv vaut −33,4 pour −1,08 attendu.
+
+La fenêtre d'ajustement étant bornée en gain, chaque anneau la traverse dans
+un intervalle de temps différent, ce qui **date la bascule**. Avec les pentes
+mesurées :
+
+| Anneau | fenêtre fermée vers | résidu log | état |
+|---|---:|---:|---|
+| r = 13,125 | 163 M | 0,030 | propre, rapport 1,057 |
+| r = 16,125 | 306 M | 0,120 | dégradé |
+| r = 17,875 | 306 M | 0,293 | dégradé |
+| r = 19,125 | 461 M | 0,483 | détruit |
+| r = 20,625 | au-delà | 1,013 | détruit |
+
+Le dommage est **monotone dans l'instant de fermeture de la fenêtre** :
+l'anneau interne, dont la mesure est finie vers 163 M, reste impeccable. La
+contamination apparaît donc **entre 300 et 460 M**, ce qui est cohérent avec
+l'échec dur à 572,9 M.
+
+Un piège à signaler, parce qu'il est tentant. La bande externe passe de 0,398
+à t = 300 M et nt=424 à 0,702 à t = 540 M et nt=212, ce qui ressemble à la
+confirmation cherchée : le temps écoulé l'aiderait plus que la résolution.
+C'est **inutilisable, et pas seulement incertain.** La croissance parasite
+remonte les pentes mesurées vers la prédiction, donc cette amélioration
+apparente est exactement ce qu'une contamination fabriquerait, et la fenêtre
+de cette bande se ferme en pleine zone polluée. Ce chiffre ne figure pas
+comme résultat.
+
 **Conséquence : la question « résolution ou temps écoulé » n'est pas tranchée
-directement.** Elle ne l'est que par les deux arguments indirects ci-dessus,
-l'échec du test d'effondrement à résolution égale et le résidu logarithmique
-externe. Le test direct réalisable est `--time 540`, sous le temps de
-défaillance, qui porte la bande externe à environ 5,1 Ω⁻¹, soit ce dont la
-bande interne dispose à t = 300 M. Il n'a pas été fait.
+directement, et ne peut pas l'être sur ce domaine.** Elle ne l'est que par
+les deux arguments indirects déjà établis, l'échec du test d'effondrement à
+résolution égale et le résidu logarithmique externe qui empire avec le
+raffinement. Les deux échecs ont la même racine unique, le bord radial
+interne hors horizon, et le montage par défaut est désormais borné :
+**300 M tenus, dégradation entre 300 et 460 M, échec dur à 573 M.** Toute
+mesure plus longue exige le domaine pénétrant l'horizon.
+
+Ce domaine porte sa propre difficulté, qu'il faut énoncer avant de l'employer.
+Le contrôle annoncé ailleurs dans ce document, `--rin 1.2 --rout 44 --nr 96`,
+donne dr = 0,446, soit **plus grossier que le contrôle à `--nr 40` du domaine
+par défaut**, dr = 0,400, que la section sur la résolution radiale déclare
+insuffisant au niveau de 7 % dans la bande interne. Tel quel, ce contrôle
+confondrait donc le changement de domaine avec une sous-résolution radiale
+déjà connue pour compter. Retrouver dr = 0,25 sur [1,2 ; 44] demande nr=172.
 
 ### Contre-tests
 
@@ -519,10 +578,13 @@ maillage, et ce que le run à temps doublé devait établir avant d'avorter.
   à nt=424 de 54,6 cellules par longueur d'onde, plus que la bande interne à
   nt=212, et reste à 0,398 avec un résidu de 0,417. À 2,85 Ω⁻¹ la série n'est
   pas exponentielle, et c'est cette bande qui fait échouer la cible.
-* Le test direct du temps écoulé reste à faire. Le run à `--time 600` avorte à
-  t = 572,9 M sur le bord radial interne. Le remplaçant est `--time 540`, qui
-  porte la bande externe à environ 5,1 Ω⁻¹ sous le temps de défaillance, pour
-  environ 70 min. Il n'a pas été fait.
+* Le test direct du temps écoulé est **impossible sur le domaine par
+  défaut**. `--time 600` avorte à t = 572,9 M sur le bord radial interne ;
+  `--time 540` termine mais quitte le régime linéaire, avec 266 660
+  planchers au cœur contre zéro à 300 M. Le montage tient 300 M et se
+  dégrade entre 300 et 460 M. Le test exige le domaine pénétrant l'horizon,
+  où nr=172 est nécessaire pour ne pas dégrader dr au passage, et dont le
+  coût réel reste à mesurer.
 * La référence analytique est **newtonienne locale** avec la loi de rotation
   relativiste. La relation de dispersion relativiste complète dans le repère
   comobile n'est pas dérivée ici, et les écarts de +5,9 % et −10,8 % ne sont donc
