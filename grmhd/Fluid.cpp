@@ -7,16 +7,16 @@ namespace grmhd {
 
 const char* toString(RecoveryFailure f) {
     switch (f) {
-        case RecoveryFailure::None:               return "aucune";
-        case RecoveryFailure::NonFiniteInput:     return "entree non finie (NaN/Inf)";
+        case RecoveryFailure::None:               return "none";
+        case RecoveryFailure::NonFiniteInput:     return "non-finite input (NaN/Inf)";
         case RecoveryFailure::NonPositiveDensity: return "D <= 0";
-        case RecoveryFailure::EnergyBelowMomentum:return "E <= |S| (etat conserve inadmissible)";
-        case RecoveryFailure::BracketFailed:      return "encadrement de la racine impossible";
-        case RecoveryFailure::NoConvergence:      return "pas de convergence";
-        case RecoveryFailure::UnphysicalResult:   return "resultat hors domaine physique";
-        case RecoveryFailure::NegativeInternalEnergy: return "u < 0 (limite de conditionnement)";
+        case RecoveryFailure::EnergyBelowMomentum:return "E <= |S| (inadmissible conserved state)";
+        case RecoveryFailure::BracketFailed:      return "unable to bracket the root";
+        case RecoveryFailure::NoConvergence:      return "no convergence";
+        case RecoveryFailure::UnphysicalResult:   return "result outside the physical domain";
+        case RecoveryFailure::NegativeInternalEnergy: return "u < 0 (conditioning limit)";
     }
-    return "inconnue";
+    return "unknown";
 }
 
 double lorentzFactor(const PrimitiveState& P) {
@@ -35,27 +35,27 @@ ConservedState primitiveToConserved(const PrimitiveState& P, const IdealGasEOS& 
     const double rhohW2 = P.rho * h * W * W;
 
     U.D = P.rho * W;
-    // S_i = ρ h W² v_i, et v_i = ũ_i / W  (espace plat : indices montés/baissés
-    // par δ_ij) => S_i = ρ h W ũ_i.
+    // S_i = ρ h W² v_i, and v_i = ũ_i / W  (flat space: indices raised/lowered
+    // by δ_ij) => S_i = ρ h W ũ_i.
     for (int i = 0; i < 3; ++i) U.S[i] = P.rho * h * W * P.utilde[i];
     U.tau = rhohW2 - p - U.D;
     return U;
 }
 
 // =============================================================================
-//  U -> P   (inversion 1D en pression, encadrée + Newton sécurisé)
+//  U -> P   (1D inversion in pressure, bracketed + safeguarded Newton)
 // =============================================================================
 namespace {
 
-// Évalue l'état primitif candidat pour une pression d'essai p, et renvoie le
-// résidu f(p) = p_EOS(ρ(p), u(p)) - p dont on cherche la racine.
+// Evaluates the candidate primitive state for a trial pressure p, and returns
+// the residual f(p) = p_EOS(ρ(p), u(p)) - p whose root we seek.
 //
-// Chaîne de reconstruction (Valencia) :
-//     Z   = E + p        avec E = τ + D          (= ρ h W²)
+// Reconstruction chain (Valencia):
+//     Z   = E + p        with E = τ + D          (= ρ h W²)
 //     v²  = S²/Z²
 //     W   = 1/√(1-v²)
 //     ρ   = D/W
-//     u   = [τ - D(W-1)]/W² - p(1 - 1/W²)   (forme conditionnée, cf. infra)
+//     u   = [τ - D(W-1)]/W² - p(1 - 1/W²)   (conditioned form, see below)
 struct Trial {
     double rho, u, W, v2, f;
     bool valid;
@@ -81,18 +81,18 @@ Trial evaluate(double p, double D, double S2, double tau, const IdealGasEOS& eos
     t.rho = D / t.W;
     if (!(t.rho > 0.0)) return t;
 
-    // ÉNERGIE INTERNE — forme réécrite pour le conditionnement.
+    // INTERNAL ENERGY - form rewritten for conditioning.
     //
-    // La forme naïve u = ρ(h - 1 - p/ρ) avec h = Z/(ρW²) soustrait des termes
-    // qui contiennent tous la masse au repos : pour ρ=1e6 et u=1e-8, u est
-    // perdu dans l'arrondi de ρ. Réécriture algébriquement exacte :
+    // The naive form u = ρ(h - 1 - p/ρ) with h = Z/(ρW²) subtracts terms that
+    // all contain the rest mass: for ρ=1e6 and u=1e-8, u is lost in the
+    // rounding of ρ. Algebraically exact rewriting:
     //
-    //   u = ρh - ρ - p = (E+p)/W² - D/W - p ,  puis E = τ + D  donne
+    //   u = ρh - ρ - p = (E+p)/W² - D/W - p ,  then E = τ + D  gives
     //   u = [τ - D(W-1)]/W² - p(1 - 1/W²)
     //
-    // Au repos (W=1) : u = τ EXACTEMENT — la masse au repos n'intervient plus
-    // du tout. Il ne subsiste que l'annulation τ - D(W-1), qui est le contenu
-    // physique irréductible (énergie au-delà de masse + cinétique).
+    // At rest (W=1): u = τ EXACTLY - the rest mass no longer enters at all.
+    // All that remains is the cancellation τ - D(W-1), which is the
+    // irreducible physical content (energy beyond mass + kinetic).
     t.u = (tau - D * (t.W - 1.0)) / (t.W * t.W) - p * (1.0 - 1.0 / (t.W * t.W));
 
     t.f = eos.pressure(t.rho, t.u) - p;
@@ -100,11 +100,11 @@ Trial evaluate(double p, double D, double S2, double tau, const IdealGasEOS& eos
     return t;
 }
 
-// Dérivée df/dp par différence centrée relative. On reste en différences
-// finies plutôt qu'en dérivée analytique : la dérivée sert UNIQUEMENT à
-// accélérer Newton, jamais à décider de la convergence (garantie par la
-// bisection). Une dérivée légèrement imprécise coûte au pire une itération,
-// elle ne peut pas produire un faux résultat.
+// Derivative df/dp by a relative central difference. We stay with finite
+// differences rather than an analytic derivative: the derivative serves ONLY
+// to accelerate Newton, never to decide convergence (guaranteed by the
+// bisection). A slightly imprecise derivative costs at worst one iteration,
+// it cannot produce a wrong result.
 double dfdp(double p, double D, double S2, double tau, const IdealGasEOS& eos) {
     const double dp = 1e-8 * std::max(std::fabs(p), 1e-10);
     const Trial a = evaluate(p + dp, D, S2, tau, eos);
@@ -119,7 +119,7 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
                           PrimitiveState& P, RecoveryStatus& status) {
     status = RecoveryStatus{};
 
-    // --- 1. Validation de l'état conservé ------------------------------------
+    // --- 1. Validation of the conserved state --------------------------------
     if (!std::isfinite(U.D) || !std::isfinite(U.tau) ||
         !std::isfinite(U.S[0]) || !std::isfinite(U.S[1]) || !std::isfinite(U.S[2])) {
         status.failure = RecoveryFailure::NonFiniteInput;
@@ -134,17 +134,17 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
     const double S  = std::sqrt(S2);
     const double E  = U.tau + U.D;
 
-    // Admissibilité : E > |S| équivaut à v < 1 pour la solution physique.
-    // Un état violant cette condition N'EST PAS réparable — on le signale.
+    // Admissibility: E > |S| is equivalent to v < 1 for the physical solution.
+    // A state violating this condition IS NOT repairable - we report it.
     if (!(E > S)) {
         status.failure = RecoveryFailure::EnergyBelowMomentum;
         return false;
     }
 
-    // --- 2. Encadrement de la racine -----------------------------------------
-    // Borne basse : p >= 0 (pression positive). Le cas p = 0 correspond au
-    // fluide froid, où la racine EST à p = 0 : on l'accepte comme bracket
-    // fermé plutôt que de l'exclure par un epsilon arbitraire.
+    // --- 2. Bracketing of the root -------------------------------------------
+    // Lower bound: p >= 0 (positive pressure). The case p = 0 corresponds to
+    // a cold fluid, where the root IS at p = 0: we accept it as a closed
+    // bracket rather than excluding it with an arbitrary epsilon.
     double plo = 0.0;
     Trial tlo = evaluate(plo, U.D, S2, U.tau, eos);
     if (!tlo.valid) {
@@ -152,47 +152,47 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
         return false;
     }
 
-    // Seuil « f(0) est nul aux arrondis près » — à ne PAS tester par `== 0.0` :
-    // pour un fluide froid, f(0) vaut typiquement ~1e-17 et peut être
-    // légèrement négatif, ce qui ferait rejeter un état parfaitement valide.
+    // Threshold "f(0) is zero up to rounding" - NOT to be tested by `== 0.0`:
+    // for a cold fluid, f(0) is typically ~1e-17 and may be slightly
+    // negative, which would reject a perfectly valid state.
     //
-    // L'échelle correcte est celle du PLANCHER D'ARRONDI de f, pas celle de
-    // l'énergie totale. Avec la forme réécrite, la seule annulation restante
-    // est τ - D(W-1), divisée par W² ; f = (Γ-1)u en hérite. Utiliser E ici
-    // (comme dans une version antérieure) surestimait le seuil d'un facteur
-    // D/u et déclenchait le chemin « froid » sur des fluides tièdes, renvoyant
-    // u = 0 — d'où une erreur relative de exactement 1,0.
-    // Estimation du plancher d'arrondi des DEUX termes de [τ - D(W-1)] :
-    //   * τ  : erreur ~ eps·|τ| ;
-    //   * D(W-1) : ATTENTION, l'erreur n'est PAS eps·D(W-1). W est lui-même
-    //     entaché d'une erreur relative ~eps, donc (W-1) porte une erreur
-    //     ABSOLUE ~eps·W, et le produit une erreur ~eps·D·W. Quand W→1 le
-    //     terme D(W-1) tend vers 0 mais son erreur reste ~eps·D : prendre
-    //     D(W-1) comme échelle (version antérieure) rendait le seuil trop
-    //     serré et faisait rejeter des fluides froids parfaitement valides.
-    //   * ET SURTOUT l'amplification par W : 1-v² vaut ~1/W², donc l'arrondi
-    //     ABSOLU de v² (~eps) y devient une erreur RELATIVE ~eps·W². W hérite
-    //     d'une erreur relative ~½·eps·W², soit une erreur absolue ~½·eps·W³.
-    //     Le terme D·W porte alors une erreur ~½·eps·D·W³, qui après division
-    //     par W² laisse ~½·eps·D·W. Pour W~18 et D~1e4, ce terme vaut 1,9e-11
-    //     et DOMINE de plusieurs ordres les deux précédents : l'ignorer (mes
-    //     versions antérieures) sous-estimait le seuil d'un facteur ~80 et
-    //     faisait rejeter des états dont u est simplement sous le plancher
-    //     numérique de la représentation conservative.
+    // The correct scale is that of the ROUNDING FLOOR of f, not that of the
+    // total energy. With the rewritten form, the only remaining cancellation
+    // is τ - D(W-1), divided by W²; f = (Γ-1)u inherits it. Using E here (as
+    // an earlier version did) overestimated the threshold by a factor D/u and
+    // triggered the "cold" path on lukewarm fluids, returning u = 0 - hence a
+    // relative error of exactly 1.0.
+    // Estimate of the rounding floor of BOTH terms of [τ - D(W-1)]:
+    //   * τ  : error ~ eps·|τ|;
+    //   * D(W-1): CAREFUL, the error is NOT eps·D(W-1). W itself carries a
+    //     relative error ~eps, so (W-1) carries an ABSOLUTE error ~eps·W, and
+    //     the product an error ~eps·D·W. When W→1 the term D(W-1) tends to 0
+    //     but its error stays ~eps·D: taking D(W-1) as the scale (earlier
+    //     version) made the threshold too tight and rejected perfectly valid
+    //     cold fluids.
+    //   * AND ABOVE ALL the amplification by W: 1-v² is ~1/W², so the
+    //     ABSOLUTE rounding of v² (~eps) becomes a RELATIVE error ~eps·W²
+    //     there. W inherits a relative error ~½·eps·W², i.e. an absolute
+    //     error ~½·eps·W³. The term D·W then carries an error ~½·eps·D·W³,
+    //     which after division by W² leaves ~½·eps·D·W. For W~18 and D~1e4,
+    //     this term is 1.9e-11 and DOMINATES the two previous ones by several
+    //     orders: ignoring it (my earlier versions) underestimated the
+    //     threshold by a factor ~80 and rejected states whose u is simply
+    //     below the numerical floor of the conservative representation.
     const double eps = 2.220446049250313e-16;
     const double errScale = (std::fabs(U.tau) + U.D * tlo.W) / (tlo.W * tlo.W)
                           + 0.5 * U.D * tlo.W;
     const double coldTol = 16.0 * eps * (eos.gamma() - 1.0) * errScale;
 
-    // Le raccourci « froid » ne doit s'appliquer QUE si f(0) <= 0, c'est-à-dire
-    // quand l'encadrement [0, p_hi] ne peut PAS être formé. Si f(0) > 0, même
-    // faiblement, le bracket est valide : on itère normalement et on récupère
-    // toute la précision que la double permet. Une version antérieure forçait
-    // u = 0 dès que |f(0)| <= coldTol y compris pour f(0) > 0, ce qui jetait
-    // de l'information réellement disponible (détecté en comparant à l'oracle
-    // long double : écart de rapport 3,6e6 à la borne de conditionnement).
+    // The "cold" shortcut must apply ONLY if f(0) <= 0, that is, when the
+    // bracket [0, p_hi] CANNOT be formed. If f(0) > 0, even weakly, the
+    // bracket is valid: we iterate normally and recover all the precision
+    // that the double allows. An earlier version forced u = 0 as soon as
+    // |f(0)| <= coldTol, including for f(0) > 0, which threw away genuinely
+    // available information (detected by comparing with the long double
+    // oracle: a ratio discrepancy of 3.6e6 at the conditioning bound).
     if (tlo.f <= 0.0) {
-        if (tlo.f >= -coldTol) {              // nul aux arrondis près -> froid
+        if (tlo.f >= -coldTol) {              // zero up to rounding -> cold
             P.rho = tlo.rho;
             P.u = 0.0;
             const double Z = E + plo;
@@ -200,24 +200,24 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
             status.converged = true;
             status.residual = std::fabs(tlo.f);
             status.lorentzFactor = tlo.W;
-            // Succès, MAIS on signale que u = 0 est ici le meilleur état
-            // représentable et non nécessairement l'état d'origine : la
-            // distinction « vrai fluide froid » / « u > 0 sous le plancher »
-            // n'est pas récupérable depuis U (cf. Fluid.hpp et tests bloc D).
-            // Non fatal — c'est à S3 de décider quoi en faire.
+            // Success, BUT we report that u = 0 is here the best representable
+            // state and not necessarily the original state: the distinction
+            // "genuinely cold fluid" / "u > 0 below the floor" is not
+            // recoverable from U (see Fluid.hpp and the block D tests).
+            // Non-fatal - it is for S3 to decide what to do with it.
             status.coldAtMachinePrecision = true;
             return true;
         }
-        // Franchement négatif : aucune pression positive ne convient, l'état
-        // conservé porte moins d'énergie que masse + mouvement.
+        // Clearly negative: no positive pressure works, the conserved state
+        // carries less energy than mass + motion.
         status.failure = RecoveryFailure::UnphysicalResult;
         status.residual = std::fabs(tlo.f);
         return false;
     }
 
-    // Borne haute : expansion géométrique jusqu'au changement de signe.
-    // f(p) -> (Γ-1)τ - p -> -∞ quand p -> ∞, la borne existe donc toujours
-    // pour un état admissible.
+    // Upper bound: geometric expansion until the sign changes.
+    // f(p) -> (Γ-1)τ - p -> -∞ as p -> ∞, so the bound always exists for an
+    // admissible state.
     double phi = std::max(1e-10, (eos.gamma() - 1.0) * std::max(U.tau, 1e-30));
     Trial thi = evaluate(phi, U.D, S2, U.tau, eos);
     int expand = 0;
@@ -232,22 +232,22 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
         return false;
     }
 
-    // --- 3. Newton SÉCURISÉ (rtsafe) -----------------------------------------
-    // Invariant maintenu : f(plo) > 0 > f(phi). La bisection garantit la
-    // convergence, Newton fournit la vitesse. Si Newton sort du bracket ou
-    // progresse trop peu, on bisecte — d'où l'impossibilité de diverger.
+    // --- 3. SAFEGUARDED Newton (rtsafe) --------------------------------------
+    // Maintained invariant: f(plo) > 0 > f(phi). The bisection guarantees
+    // convergence, Newton provides the speed. If Newton leaves the bracket or
+    // makes too little progress, we bisect - hence divergence is impossible.
     double p = 0.5 * (plo + phi);
     double dpOld = std::fabs(phi - plo);
     double dp = dpOld;
     Trial t = evaluate(p, U.D, S2, U.tau, eos);
     if (!t.valid) { p = plo; t = tlo; }
 
-    // Le résidu f est une PRESSION : son échelle naturelle est p lui-même,
-    // JAMAIS la densité de masse D ni l'énergie totale. Une version antérieure
-    // normalisait par max(|p|, τ, D) : pour ρ=1e6 et u=1e-8, cela tolérait
-    // |f| ≤ 1e-8 alors que la racine vaut p ≈ 3,3e-9 — l'erreur admise
-    // dépassait la quantité cherchée, et le fluide au repos (cas pourtant
-    // exactement soluble) sortait avec 8e-4 d'erreur. Critère RELATIF à p.
+    // The residual f is a PRESSURE: its natural scale is p itself, NEVER the
+    // mass density D nor the total energy. An earlier version normalised by
+    // max(|p|, τ, D): for ρ=1e6 and u=1e-8, that tolerated |f| ≤ 1e-8 while
+    // the root is p ≈ 3.3e-9 - the admitted error exceeded the quantity
+    // sought, and the fluid at rest (a case that is nonetheless exactly
+    // solvable) came out with 8e-4 of error. Criterion RELATIVE to p.
     const int maxIter = 200;
     const double tolRel = 1e-14;
     int it = 0;
@@ -269,7 +269,7 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
         }
 
         Trial tn = evaluate(p, U.D, S2, U.tau, eos);
-        if (!tn.valid) {                       // repli sûr : bisection pure
+        if (!tn.valid) {                       // safe fallback: pure bisection
             dp = 0.5 * (phi - plo);
             p = plo + dp;
             tn = evaluate(p, U.D, S2, U.tau, eos);
@@ -282,7 +282,7 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
         }
         t = tn;
 
-        // Convergence RELATIVE à la pression elle-même (cf. commentaire above).
+        // Convergence RELATIVE to the pressure itself (see the comment above).
         const double pScale = std::max(std::fabs(p), 1e-300);
         if (std::fabs(t.f) <= tolRel * pScale || std::fabs(dp) <= tolRel * pScale) {
             ++it;
@@ -300,22 +300,21 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
         return false;
     }
 
-    // --- 4. Contrôle du domaine physique du résultat -------------------------
-    // AUCUNE correction ici : on vérifie et on signale. Si un plancher doit
-    // s'appliquer, ce sera une décision explicite du solveur en S3.
+    // --- 4. Check of the physical domain of the result -----------------------
+    // NO correction here: we check and we report. If a floor has to apply,
+    // that will be an explicit decision of the solver at S3.
     if (!(t.rho > 0.0) || !(t.v2 < 1.0) || !std::isfinite(t.W) || t.W < 1.0) {
         status.failure = RecoveryFailure::UnphysicalResult;
         status.lorentzFactor = t.W;
         return false;
     }
     if (!(t.u >= 0.0)) {
-        // u est reconstruit comme une DIFFÉRENCE entre l'énergie totale et
-        // (masse au repos + cinétique). Quand u/ρ << W², cette différence est
-        // minuscule devant ses termes et l'arrondi peut la rendre légèrement
-        // négative. C'est une limite de CONDITIONNEMENT de la formulation
-        // conservative, pas un échec de l'algorithme — on le signale de façon
-        // DISTINCTE pour que S3 puisse appliquer sa politique de planchers en
-        // connaissance de cause. Aucune correction n'est faite ici.
+        // u is reconstructed as a DIFFERENCE between the total energy and
+        // (rest mass + kinetic). When u/ρ << W², this difference is tiny
+        // compared with its terms and rounding can make it slightly negative.
+        // This is a CONDITIONING limit of the conservative formulation, not a
+        // failure of the algorithm - we report it DISTINCTLY so that S3 can
+        // apply its floor policy knowingly. No correction is made here.
         status.failure = RecoveryFailure::NegativeInternalEnergy;
         status.lorentzFactor = t.W;
         return false;
@@ -330,13 +329,14 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
     status.converged = true;
     status.lorentzFactor = t.W;
 
-    // Diagnostic de conditionnement — critère porté par le RÉSULTAT, pas par
-    // la branche empruntée. Un fluide réellement froid peut, selon l'arrondi,
-    // donner f(0) légèrement positif : il passe alors par l'itération normale
-    // et ressort avec u ~ 1e-17 au lieu de 0. Dans les deux cas u est sous le
-    // plancher de résolution et l'information « vrai froid ou sous-seuil ? »
-    // est perdue de la même façon. On signale donc dès que u n'est pas
-    // résolvable, quel que soit le chemin.
+    // Conditioning diagnostic - a criterion carried by the RESULT, not by the
+    // branch taken. A genuinely cold fluid may, depending on rounding, give a
+    // slightly positive f(0): it then goes through the normal iteration and
+    // comes out with u ~ 1e-17 instead of 0. In both cases u is below the
+    // resolution floor and the information "truly cold or below threshold?"
+    // is lost in the same way. We therefore report as soon as u is not
+    // resolvable, whatever the path.
+
     if (t.u <= 16.0 * eps * (eos.gamma() - 1.0) * errScale)
         status.coldAtMachinePrecision = true;
 

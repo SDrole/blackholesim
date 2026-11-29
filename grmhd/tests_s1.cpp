@@ -1,21 +1,21 @@
 // -----------------------------------------------------------------------------
-// S1 — Suite de validation de la métrique de Kerr-Schild et des coordonnées MKS.
+// S1 - Validation suite for the Kerr-Schild metric and the MKS coordinates.
 //
-// Principe directeur de la roadmap : aucune brique n'avance sans passer son
-// test, et chaque test doit confronter le code à une vérité INDÉPENDANTE
-// (formule analytique fermée, identité mathématique), jamais à lui-même.
+// Guiding principle of the roadmap: no block advances without passing its
+// test, and every test must confront the code with an INDEPENDENT truth
+// (closed analytic formula, mathematical identity), never with itself.
 //
-// T1  g·g⁻¹ = I                      -> valide l'inverseur 4x4
-// T2  √-g == Σ sinθ                  -> valide la métrique covariante contre
-//                                       un résultat analytique fermé
-// T3  ∇_λ g_μν = 0                   -> LE test de la connexion (compatibilité
-//                                       métrique) : si les Christoffels sont
-//                                       faux, ceci le révèle
-// T4  Γ^λ_μν = Γ^λ_νμ                -> symétrie des indices bas
-// T5  ∂_t g = ∂_φ g = 0              -> stationnarité + axisymétrie
-// T6  régularité à l'horizon          -> composantes finies en r₊ (ce que
-//                                       Boyer-Lindquist ne permet PAS)
-// T7  MKS <-> KS aller-retour + jacobiens vs différences finies
+// T1  g·g⁻¹ = I                      -> validates the 4x4 inverter
+// T2  √-g == Σ sinθ                  -> validates the covariant metric against
+//                                       a closed analytic result
+// T3  ∇_λ g_μν = 0                   -> THE test of the connection (metric
+//                                       compatibility): if the Christoffels
+//                                       are wrong, this reveals it
+// T4  Γ^λ_μν = Γ^λ_νμ                -> symmetry of the lower indices
+// T5  ∂_t g = ∂_φ g = 0              -> stationarity + axisymmetry
+// T6  regularity at the horizon     -> finite components at r₊ (which
+//                                       Boyer-Lindquist does NOT allow)
+// T7  MKS <-> KS round trip + Jacobians against finite differences
 // -----------------------------------------------------------------------------
 #include "KerrSchild.hpp"
 #include "Coordinates.hpp"
@@ -40,9 +40,9 @@ void report(const char* name, double err, double tol) {
     if (!ok) ++g_failures;
 }
 
-// Points d'échantillonnage couvrant le domaine utile : de l'intérieur de
-// l'horizon jusqu'au champ lointain, à différentes latitudes, pour plusieurs
-// spins (dont a=0 Schwarzschild et un cas quasi-extrémal).
+// Sampling points covering the useful domain: from inside the horizon out to
+// the far field, at several latitudes, for several spins (including a=0
+// Schwarzschild and a near-extremal case).
 struct SamplePoint { double a, r, theta; };
 
 std::vector<SamplePoint> samplePoints() {
@@ -73,12 +73,12 @@ void testInverse() {
             }
         }
     }
-    report("T1 inverse metrique  g*ginv = I", worst, 1e-10);
+    report("T1 metric inverse  g*ginv = I", worst, 1e-10);
 }
 
-// --- T2 : √-g vs formule analytique Σ sinθ -----------------------------------
-// Test le plus important de la métrique covariante : Σ sinθ est un résultat
-// fermé connu, totalement indépendant de notre implémentation du déterminant.
+// --- T2 : √-g vs analytic formula Σ sinθ -------------------------------------
+// The most important test of the covariant metric: Σ sinθ is a known closed
+// result, completely independent of our determinant implementation.
 void testSqrtNegG() {
     double worst = 0.0;
     for (const auto& p : samplePoints()) {
@@ -91,11 +91,11 @@ void testSqrtNegG() {
     report("T2 sqrt(-g) vs Sigma*sin(theta)", worst, 1e-12);
 }
 
-// --- T3 : compatibilité métrique ∇_λ g_μν = 0 --------------------------------
-// ∇_λ g_μν = ∂_λ g_μν - Γ^σ_λμ g_σν - Γ^σ_λν g_μσ  doit être nul.
-// C'est LE test de la connexion : une erreur dans les Christoffels
-// (transcription, indices, signe) apparaît ici et nulle part ailleurs.
-// Normalisé par l'échelle locale de la métrique pour rester adimensionné.
+// --- T3 : metric compatibility ∇_λ g_μν = 0 ----------------------------------
+// ∇_λ g_μν = ∂_λ g_μν - Γ^σ_λμ g_σν - Γ^σ_λν g_μσ  must be zero.
+// This is THE test of the connection: an error in the Christoffels
+// (transcription, indices, sign) shows up here and nowhere else.
+// Normalised by the local scale of the metric so as to stay dimensionless.
 void testMetricCompatibility() {
     double worst = 0.0;
     for (const auto& p : samplePoints()) {
@@ -118,21 +118,21 @@ void testMetricCompatibility() {
                     double cov = dg[l][mu][nu];
                     for (int s = 0; s < 4; ++s)
                         cov -= G[s][l][mu] * m.g[s][nu] + G[s][l][nu] * m.g[mu][s];
-                    // Échelle locale : les dérivées ∂_θ portent un facteur
-                    // supplémentaire ~Σ, on normalise par max|g| et par le
-                    // rayon pour comparer des grandeurs comparables.
+                    // Local scale: the ∂_θ derivatives carry an extra
+                    // factor ~Σ, so we normalise by max|g| and by the
+                    // radius in order to compare comparable quantities.
                     worst = std::max(worst, std::fabs(cov) / (scale * std::max(p.r, 1.0)));
                 }
             }
         }
     }
-    // Tolérance fixée par la différentiation numérique centrée (O(h²) avec
-    // h = 1e-6 relatif) : ~1e-9 est le plancher atteignable, pas la
-    // précision machine.
-    report("T3 compatibilite metrique  grad_g = 0", worst, 1e-7);
+    // Tolerance set by the centred numerical differentiation (O(h²) with
+    // h = 1e-6 relative): ~1e-9 is the attainable floor, not machine
+    // precision.
+    report("T3 metric compatibility  grad_g = 0", worst, 1e-7);
 }
 
-// --- T4 : symétrie de Γ dans les indices bas ---------------------------------
+// --- T4 : symmetry of Γ in the lower indices ---------------------------------
 void testChristoffelSymmetry() {
     double worst = 0.0;
     for (const auto& p : samplePoints()) {
@@ -144,12 +144,12 @@ void testChristoffelSymmetry() {
                 for (int nu = 0; nu < 4; ++nu)
                     worst = std::max(worst, std::fabs(G[l][mu][nu] - G[l][nu][mu]));
     }
-    report("T4 symetrie Gamma^l_{mu nu} = Gamma^l_{nu mu}", worst, 1e-14);
+    report("T4 symmetry Gamma^l_{mu nu} = Gamma^l_{nu mu}", worst, 1e-14);
 }
 
-// --- T5 : stationnarité et axisymétrie ---------------------------------------
-// Kerr en Kerr-Schild ne dépend ni de t ni de φ. Invariant structurel : si
-// ces dérivées n'étaient pas nulles, tout le reste serait suspect.
+// --- T5 : stationarity and axisymmetry ---------------------------------------
+// Kerr in Kerr-Schild depends neither on t nor on φ. A structural invariant:
+// if these derivatives were not zero, everything else would be suspect.
 void testStationaryAxisymmetric() {
     double worst = 0.0;
     for (const auto& p : samplePoints()) {
@@ -161,13 +161,13 @@ void testStationaryAxisymmetric() {
                 worst = std::max(worst,
                                  std::max(std::fabs(dg[0][i][j]), std::fabs(dg[3][i][j])));
     }
-    report("T5 stationnaire + axisymetrique (d_t g = d_phi g = 0)", worst, 1e-16);
+    report("T5 stationary + axisymmetric (d_t g = d_phi g = 0)", worst, 1e-16);
 }
 
-// --- T6 : régularité à l'horizon ---------------------------------------------
-// Raison d'être de Kerr-Schild : à r = r₊, toutes les composantes restent
-// finies. En Boyer-Lindquist, g_rr = Σ/Δ diverge (Δ → 0) — on le vérifie
-// explicitement pour documenter le contraste.
+// --- T6 : regularity at the horizon ------------------------------------------
+// The whole point of Kerr-Schild: at r = r₊, every component stays finite.
+// In Boyer-Lindquist, g_rr = Σ/Δ diverges (Δ → 0) - we check that
+// explicitly in order to document the contrast.
 void testHorizonRegularity() {
     double worstKS = 0.0;
     double blDivergence = 0.0;
@@ -192,12 +192,12 @@ void testHorizonRegularity() {
         const double Delta = rp * rp - 2.0 * rp + a * a;
         blDivergence = std::max(blDivergence, Sigma / std::max(std::fabs(Delta), 1e-300));
     }
-    // On teste que KS reste borné (valeurs O(10), pas O(1e30)).
-    report("T6 KS regulier a l'horizon (composantes finies)", worstKS < 1e6 ? 0.0 : 1.0, 1e-15);
+    // We test that KS stays bounded (values O(10), not O(1e30)).
+    report("T6 KS regular at the horizon (finite components)", worstKS < 1e6 ? 0.0 : 1.0, 1e-15);
     std::printf("       (contraste : en Boyer-Lindquist, g_rr ~ %.2e a r+)\n", blDivergence);
 }
 
-// --- T7 : coordonnées MKS ----------------------------------------------------
+// --- T7 : MKS coordinates ----------------------------------------------------
 void testCoordinates() {
     ModifiedKerrSchild c(0.3);
 
@@ -212,10 +212,10 @@ void testCoordinates() {
         const double back = c.x2Of(th);
         worstT = std::max(worstT, std::fabs(back - x2));
     }
-    report("T7a aller-retour r <-> x1", worstR, 1e-14);
-    report("T7b aller-retour theta <-> x2", worstT, 1e-12);
+    report("T7a round trip r <-> x1", worstR, 1e-14);
+    report("T7b round trip theta <-> x2", worstT, 1e-12);
 
-    // Jacobiens analytiques vs différences finies.
+    // Analytic Jacobians against finite differences.
     double worstJ1 = 0.0, worstJ2 = 0.0;
     const double h = 1e-6;
     for (double x1 = -0.5; x1 < 6.0; x1 += 0.31) {
@@ -226,36 +226,36 @@ void testCoordinates() {
         const double fd = (c.thetaOf(x2 + h) - c.thetaOf(x2 - h)) / (2.0 * h);
         worstJ2 = std::max(worstJ2, std::fabs(fd - c.dthetadx2(x2)) / std::fabs(fd));
     }
-    report("T7c jacobien dr/dx1 vs differences finies", worstJ1, 1e-8);
-    report("T7d jacobien dtheta/dx2 vs differences finies", worstJ2, 1e-8);
+    report("T7c Jacobian dr/dx1 vs finite differences", worstJ1, 1e-8);
+    report("T7d Jacobian dtheta/dx2 vs finite differences", worstJ2, 1e-8);
 
-    // Monotonie de theta(x2) : indispensable pour que le maillage soit valide
-    // (pas de repliement de cellules).
+    // Monotonicity of theta(x2): indispensable for the mesh to be valid
+    // (no cell folding).
     double minSlope = 1e30;
     for (double x2 = 0.0; x2 <= 1.0; x2 += 0.001)
         minSlope = std::min(minSlope, c.dthetadx2(x2));
-    report("T7e maillage theta monotone (dtheta/dx2 > 0)", minSlope > 0.0 ? 0.0 : 1.0, 1e-15);
+    report("T7e theta mesh monotone (dtheta/dx2 > 0)", minSlope > 0.0 ? 0.0 : 1.0, 1e-15);
 }
 
-// --- T8 : VRAI test des Christoffels — conservation le long des géodésiques --
+// --- T8 : the REAL Christoffel test - conservation along the geodesics -------
 //
-// ATTENTION méthodologique : T3 (compatibilité métrique) est en réalité une
-// TAUTOLOGIE algébrique. En substituant la définition de Γ dans ∇_λ g_μν on
-// obtient identiquement ∂_λ g_μν - ∂_λ g_μν = 0, quelle que soit la justesse
-// des dérivées `dg`. T3 attrape donc une faute de transcription dans la
-// FORMULE de Γ, mais serait aveugle à une erreur dans metricDerivatives ou
-// dans la métrique elle-même. C'est exactement le piège « le code tourne mais
-// la physique est fausse » — d'où ce test-ci.
+// METHODOLOGICAL WARNING: T3 (metric compatibility) is in fact an algebraic
+// TAUTOLOGY. Substituting the definition of Γ into ∇_λ g_μν gives identically
+// ∂_λ g_μν - ∂_λ g_μν = 0, whatever the correctness of the `dg` derivatives.
+// T3 therefore catches a transcription mistake in the FORMULA for Γ, but
+// would be blind to an error in metricDerivatives or in the metric itself.
+// That is exactly the "the code runs but the physics is wrong" trap - hence
+// this test.
 //
-// Test réel : intégrer l'équation des géodésiques
+// The real test: integrate the geodesic equation
 //     dx^μ/dλ = p^μ ,  dp^μ/dλ = -Γ^μ_αβ p^α p^β
-// et vérifier des invariants qui n'apparaissent PAS dans la construction de Γ :
-//   * p_t = g_tμ p^μ conservé      (Kerr-Schild est stationnaire -> ∂_t Killing)
-//   * p_φ = g_φμ p^μ conservé      (axisymétrique -> ∂_φ Killing)
-//   * g_μν p^μ p^ν = 0 préservé    (caractère nul du photon)
-// Si les Christoffels ou les dérivées de la métrique sont faux, ces trois
-// quantités dérivent. Même esprit que le contrôle de la constante de Carter
-// déjà en place dans le ray tracer.
+// and check invariants that do NOT appear in the construction of Γ:
+//   * p_t = g_tμ p^μ conserved     (Kerr-Schild is stationary -> ∂_t Killing)
+//   * p_φ = g_φμ p^μ conserved     (axisymmetric -> ∂_φ Killing)
+//   * g_μν p^μ p^ν = 0 preserved   (null character of the photon)
+// If the Christoffels or the metric derivatives are wrong, these three
+// quantities drift. Same spirit as the Carter constant check already in
+// place in the ray tracer.
 void testGeodesicConservation() {
     double worstE = 0.0, worstL = 0.0, worstNull = 0.0;
 
@@ -271,8 +271,8 @@ void testGeodesicConservation() {
     for (const Start& s : starts) {
         KerrSchild ks(1.0, s.a);
 
-        // Construit un p^μ NUL : on choisit p^r, p^θ, p^φ puis on résout
-        // g_μν p^μ p^ν = 0 pour p^t (racine de l'équation quadratique).
+        // Build a NULL p^μ: choose p^r, p^θ, p^φ then solve
+        // g_μν p^μ p^ν = 0 for p^t (root of the quadratic equation).
         double x[4] = {0.0, s.r, s.theta, 0.0};
         double p[4] = {0.0, s.pr, s.pth, 0.01};
 
@@ -288,7 +288,7 @@ void testGeodesicConservation() {
                 C += m.g[i][j] * p[i] * p[j];
         const double disc = B * B - A * C;
         if (disc < 0.0) { worstE = 1e30; continue; }
-        p[0] = (-B - std::sqrt(disc)) / A;   // racine future-dirigée
+        p[0] = (-B - std::sqrt(disc)) / A;   // future-directed root
 
         auto covariant = [&](const double xx[4], const double pp[4], int lower) {
             Metric4 mm;
@@ -309,15 +309,15 @@ void testGeodesicConservation() {
 
         const double E0 = covariant(x, p, 0);
         const double L0 = covariant(x, p, 3);
-        // Échelle de référence pour normaliser le caractère nul.
+        // Reference scale used to normalise the null character.
         double pScale = 0.0;
         for (int i = 0; i < 4; ++i) pScale = std::max(pScale, std::fabs(p[i]));
         const double nullScale = std::max(pScale * pScale, 1e-30);
 
         // RK4 sur (x, p).
-        // Un echec de christoffel() doit INTERROMPRE l'integration : integrer
-        // avec Gamma = 0 donnerait une droite d'espace plat, donc des invariants
-        // parfaitement conserves -- un test qui passerait pour la mauvaise raison.
+        // A christoffel() failure must INTERRUPT the integration: integrating
+        // with Gamma = 0 would give a flat-space straight line, hence perfectly
+        // conserved invariants -- a test that would pass for the wrong reason.
         bool gammaOk = true;
         auto rhs = [&](const double xx[4], const double pp[4],
                        double dx[4], double dp[4]) {
@@ -336,7 +336,7 @@ void testGeodesicConservation() {
         const double dl = 0.002;
         const int nsteps = 3000;
         for (int step = 0; step < nsteps; ++step) {
-            // Arrêt si le rayon plonge trop près de la singularité ou s'évade.
+            // Stop if the ray dives too close to the singularity or escapes.
             if (x[1] < 0.5 || x[1] > 200.0) break;
             if (!gammaOk) { worstE = worstL = worstNull = 1e30; break; }
 
@@ -364,40 +364,40 @@ void testGeodesicConservation() {
         }
     }
 
-    // Tolérances : dominées par l'erreur RK4 (pas fixe) et par la
-    // différentiation numérique des Christoffels, pas par la précision machine.
-    report("T8a conservation p_t (Killing d_t) le long des geodesiques", worstE, 1e-8);
-    report("T8b conservation p_phi (Killing d_phi)", worstL, 1e-8);
-    report("T8c caractere nul g_munu p^mu p^nu = 0 preserve", worstNull, 1e-8);
+    // Tolerances: dominated by the RK4 error (fixed step) and by the numerical
+    // differentiation of the Christoffels, not by machine precision.
+    report("T8a conservation of p_t (Killing d_t) along the geodesics", worstE, 1e-8);
+    report("T8b conservation of p_phi (Killing d_phi)", worstL, 1e-8);
+    report("T8c null character g_munu p^mu p^nu = 0 preserved", worstNull, 1e-8);
 }
 
-// --- S0 : sanité de la grille ------------------------------------------------
+// --- S0 : grid sanity --------------------------------------------------------
 void testGrid() {
     KerrSchild ks(1.0, 0.9);
     const double rp = ks.horizonOuter();
-    // Frontière interne DANS l'horizon (pratique standard).
+    // Inner boundary INSIDE the horizon (standard practice).
     Grid g = Grid::makeSpherical(64, 32, 16, 0.8 * rp, 100.0, 0.3);
 
     double worst = 0.0;
-    // Les centres de cellules doivent être strictement croissants et couvrir
-    // le domaine demandé.
+    // The cell centres must be strictly increasing and must cover the
+    // requested domain.
     const double r0 = g.rOf(Grid::NG);
     const double rN = g.rOf(Grid::NG + g.n1 - 1);
     worst = std::max(worst, (r0 > 0.8 * rp && r0 < 100.0) ? 0.0 : 1.0);
     worst = std::max(worst, (rN > r0 && rN < 100.0) ? 0.0 : 1.0);
 
-    // theta doit rester dans ]0, pi[ sur toutes les cellules physiques.
+    // theta must stay inside ]0, pi[ on every physical cell.
     for (int j = Grid::NG; j < Grid::NG + g.n2; ++j) {
         const double th = g.thetaOf(j);
         if (!(th > 0.0 && th < kPi)) worst = 1.0;
     }
 
-    // Indexation : unicité sur un échantillon.
+    // Indexing: uniqueness over a sample.
     const std::size_t a = g.idx(3, 4, 5), b = g.idx(3, 4, 6), c2 = g.idx(4, 4, 5);
     if (a == b || a == c2) worst = 1.0;
 
-    report("S0 grille MKS (bornes, theta valide, indexation)", worst, 1e-15);
-    std::printf("       (r_interne = %.4f, r+ = %.4f  -> frontiere DANS l'horizon)\n", r0, rp);
+    report("S0 MKS grid (bounds, valid theta, indexing)", worst, 1e-15);
+    std::printf("       (r_inner = %.4f, r+ = %.4f  -> boundary INSIDE the horizon)\n", r0, rp);
 }
 
 // =============================================================================
@@ -409,16 +409,16 @@ void reportBool(const char* name, bool ok, const char* detail = "") {
     if (!ok) ++g_failures;
 }
 
-// --- H1 : christoffel() signale son echec ------------------------------------
-// AVANT : christoffel() remplissait Gamma de zeros et retournait void. Un
-// appelant ne pouvait pas distinguer « espace plat » d'« inversion impossible ».
-// En S4 ce Gamma alimentera les termes source GRHD : Gamma = 0 produirait une
-// evolution parfaitement plausible et fausse, sans aucun symptome.
+// --- H1 : christoffel() reports its failure ----------------------------------
+// BEFORE: christoffel() filled Gamma with zeros and returned void. The
+// caller could not distinguish "flat space" from "inversion impossible".
+// At S4 this Gamma will feed the GRHD source terms: Gamma = 0 would produce a
+// perfectly plausible and wrong evolution, with no symptom at all.
 void testChristoffelFailureContract() {
-    std::printf("\n  H1 -- contrat d'echec de christoffel()\n");
+    std::printf("\n  H1 -- failure contract of christoffel()\n");
     KerrSchild ks(1.0, 0.9);
 
-    // (a) Point valide : le resultat doit etre INCHANGE (non-regression).
+    // (a) Valid point: the result must be UNCHANGED (non-regression).
     double G[4][4][4];
     const bool okValid = ks.christoffel(6.0, kPi / 3.0, G);
     double maxG = 0.0;
@@ -426,16 +426,16 @@ void testChristoffelFailureContract() {
         for (int i = 0; i < 4; ++i)
             for (int j = 0; j < 4; ++j)
                 maxG = std::max(maxG, std::fabs(G[l][i][j]));
-    reportBool("H1a point KS valide -> succes", okValid);
-    reportBool("H1b Gamma non trivial en point valide", maxG > 1e-6);
+    reportBool("H1a valid KS point -> success", okValid);
+    reportBool("H1b Gamma non-trivial at a valid point", maxG > 1e-6);
 
     // (b) Entrees volontairement singulieres/invalides.
     // r=0, theta=pi/2 : Sigma = r^2 + a^2 cos^2(theta) = 0 -> singularite
-    // annulaire, la metrique n'est pas inversible.
+    // singularity, the metric is not invertible.
     struct Bad { const char* label; double r, th; };
     const Bad bad[] = {
         {"singularite annulaire (r=0, th=pi/2)", 0.0, kPi / 2.0},
-        {"r non fini (NaN)",  std::numeric_limits<double>::quiet_NaN(), 1.0},
+        {"r not finite (NaN)",  std::numeric_limits<double>::quiet_NaN(), 1.0},
         {"r infini",          std::numeric_limits<double>::infinity(),  1.0},
     };
     bool allDetected = true, allZeroed = true;
@@ -446,35 +446,35 @@ void testChristoffelFailureContract() {
                 for (int j = 0; j < 4; ++j) Gb[l][i][j] = 12345.0;   // sentinelle
         const bool ok = ks.christoffel(b.r, b.th, Gb);
         if (ok) {
-            // Tolere : si l'inversion REUSSIT, le contrat n'est pas viole --
-            // mais alors Gamma doit etre fini, pas du bruit.
+            // Tolerated: if the inversion SUCCEEDS the contract is not violated
+            // -- but then Gamma must be finite, not noise.
             for (int l = 0; l < 4; ++l)
                 for (int i = 0; i < 4; ++i)
                     for (int j = 0; j < 4; ++j)
                         if (!std::isfinite(Gb[l][i][j])) allDetected = false;
-            std::printf("       (%s : inversion reussie, Gamma fini)\n", b.label);
+            std::printf("       (%s : inversion succeeded, Gamma finite)\n", b.label);
         } else {
             for (int l = 0; l < 4; ++l)
                 for (int i = 0; i < 4; ++i)
                     for (int j = 0; j < 4; ++j)
                         if (Gb[l][i][j] != 0.0) allZeroed = false;
-            std::printf("       (%s : ECHEC signale)\n", b.label);
+            std::printf("       (%s : FAILURE reported)\n", b.label);
         }
     }
-    reportBool("H1c aucune entree invalide ne renvoie du bruit fini", allDetected);
-    reportBool("H1d Gamma remis a zero quand l'echec est signale", allZeroed);
+    reportBool("H1c no invalid input returns finite noise", allDetected);
+    reportBool("H1d Gamma reset to zero when the failure is reported", allZeroed);
 
-    // (c) DISCRIMINANCE : avec l'ancien contrat (void), il etait IMPOSSIBLE
-    // d'ecrire H1c/H1d. Ce test-ci verifie que le canal d'echec existe vraiment,
-    // c'est-a-dire qu'au moins une entree du domaine le declenche.
+    // (c) DISCRIMINATING POWER: with the old contract (void) it was IMPOSSIBLE
+    // to write H1c/H1d. This test checks that the failure channel really exists,
+    // that is, that at least one input of the domain triggers it.
     double Gs[4][4][4];
     const bool sing = ks.christoffel(0.0, kPi / 2.0, Gs);
-    reportBool("H1e le chemin d'echec est REELLEMENT atteignable", !sing);
+    reportBool("H1e the failure path is REALLY reachable", !sing);
 }
 
-// --- H2 : domaine de validite des parametres de Kerr -------------------------
+// --- H2 : validity domain of the Kerr parameters -----------------------------
 void testKerrParameterDomain() {
-    std::printf("\n  H2 -- domaine des parametres de Kerr\n");
+    std::printf("\n  H2 -- domain of the Kerr parameters\n");
 
     // Cas ADMIS.
     struct Good { const char* label; double M, a; };
@@ -491,15 +491,15 @@ void testKerrParameterDomain() {
         double rp = 0.0, rm = 0.0;
         const bool ok = ks.horizons(rp, rm);
         if (!ok || !ks.parametersValid()) allGood = false;
-        // Verification analytique : r+ + r- = 2M et r+ * r- = a^2.
+        // Analytic verification: r+ + r- = 2M and r+ * r- = a^2.
         if (ok) {
             if (std::fabs(rp + rm - 2.0 * g.M) > 1e-14 * g.M) allGood = false;
             if (std::fabs(rp * rm - g.a * g.a) > 1e-13 * std::max(g.a * g.a, 1.0)) allGood = false;
         }
     }
-    reportBool("H2a cas admis acceptes (r+ + r- = 2M, r+ r- = a^2)", allGood);
+    reportBool("H2a admissible cases accepted (r+ + r- = 2M, r+ r- = a^2)", allGood);
 
-    // Le cas extremal doit rester SUPPORTE et donner r+ = r- = M exactement.
+    // The extremal case must stay SUPPORTED and give r+ = r- = M exactly.
     {
         KerrSchild ks(1.0, 1.0);
         double rp = 0.0, rm = 0.0;
@@ -507,7 +507,7 @@ void testKerrParameterDomain() {
         extremalOk = ok && (rp == 1.0) && (rm == 1.0);
         std::printf("       (extremal a=M : r+ = %.17g, r- = %.17g)\n", rp, rm);
     }
-    reportBool("H2b cas extremal |a|=M supporte, r+ = r- = M", extremalOk);
+    reportBool("H2b extremal case |a|=M supported, r+ = r- = M", extremalOk);
 
     // Cas REJETES.
     struct Bad { const char* label; double M, a; };
@@ -516,7 +516,7 @@ void testKerrParameterDomain() {
         {"singularite nue a<-M", 1.0, -1.5},
         {"M = 0",                0.0,  0.0},
         {"M < 0",               -1.0,  0.0},
-        {"M non fini",           std::numeric_limits<double>::quiet_NaN(), 0.0},
+        {"M not finite",           std::numeric_limits<double>::quiet_NaN(), 0.0},
     };
     bool allRejected = true, allNaN = true;
     for (const Bad& b : bad) {
@@ -526,21 +526,21 @@ void testKerrParameterDomain() {
             allRejected = false;
             std::printf("       (%s : ACCEPTE A TORT)\n", b.label);
         }
-        // Les formes commodes doivent renvoyer NaN, pas une valeur plausible.
+        // The convenience forms must return NaN, not a plausible value.
         if (!std::isnan(ks.horizonOuter()) || !std::isnan(ks.horizonInner()))
             allNaN = false;
     }
-    reportBool("H2c M<=0 ou |a|>M rejetes explicitement", allRejected);
-    // DISCRIMINANT : avec l'ancien clamp `d > 0 ? d : 0`, a=1.5 renvoyait
-    // silencieusement r+ = M = 1 -- un horizon qui n'existe pas.
-    reportBool("H2d hors domaine -> NaN, pas un horizon plausible", allNaN);
+    reportBool("H2c M<=0 or |a|>M explicitly rejected", allRejected);
+    // DISCRIMINATING: with the old clamp `d > 0 ? d : 0`, a=1.5 silently
+    // returned r+ = M = 1 -- a horizon that does not exist.
+    reportBool("H2d outside the domain -> NaN, not a plausible horizon", allNaN);
 }
 
 }  // namespace
 
 int main() {
     std::printf("=====================================================================\n");
-    std::printf("  GRMHD S0-S1 : grille MKS + metrique de Kerr-Schild\n");
+    std::printf("  GRMHD S0-S1 : MKS grid + Kerr-Schild metric\n");
     std::printf("=====================================================================\n");
 
     testInverse();
@@ -557,9 +557,9 @@ int main() {
 
     std::printf("---------------------------------------------------------------------\n");
     if (g_failures == 0) {
-        std::printf("  TOUS LES TESTS PASSENT -- S0/S1 valides, S2 peut demarrer.\n");
+        std::printf("  ALL TESTS PASS -- S0/S1 validated, S2 can start.\n");
     } else {
-        std::printf("  %d TEST(S) EN ECHEC -- ne pas passer a S2.\n", g_failures);
+        std::printf("  %d TEST(S) FAILED -- do not move on to S2.\n", g_failures);
     }
     std::printf("=====================================================================\n");
     return g_failures == 0 ? 0 : 1;

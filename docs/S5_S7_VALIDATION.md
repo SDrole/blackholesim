@@ -1,10 +1,10 @@
-# Magnétisme sur CPU — conversions, évolution et tore de Kerr
+# Magnetism on CPU — conversions, evolution and Kerr torus
 
-Mesures locales du 24 novembre 2026 sur l'Asus AMD Ryzen AI 7 445, MSVC x64 Release, double précision, CUDA désactivé. Les solveurs de `grmhd/` évoluent indépendamment du rendu. Les huit régressions S0–S4 passaient avant l'ajout du magnétisme (71,03 s). Le jeu HDF5 de S3 est activé sur cette machine.
+Local measurements of 24 November 2026 on an AMD Ryzen AI 7 445 laptop, MSVC x64 Release, double precision, CUDA disabled. The solvers in `grmhd/` evolve independently of the renderer. The eight S0-S4 regressions passed before magnetism was added (71.03 s). The S3 HDF5 set is enabled on this machine.
 
-## Reproduire
+## Reproducing
 
-Depuis la racine, dans le PowerShell développeur x64 de Visual Studio avec CMake. Les deux chemins ci-dessous correspondent aux installations HDF5 et Ninja utilisées sur l'Asus. Sur une autre installation, adapter ces deux variables. La configuration doit annoncer les tests de sérialisation S3.
+From the root, in the Visual Studio x64 developer PowerShell with CMake. The two paths below correspond to the HDF5 and Ninja installations used on this laptop. On another installation, adapt these two variables. The configuration must announce the S3 serialisation tests.
 
 ~~~powershell
 $hdfPrefix = "$env:USERPROFILE/miniconda3/Library"
@@ -22,593 +22,659 @@ ctest --test-dir build/mhd-cpu -V -R 'grmhd_s5_kerr|grmhd_s6_ring|grmhd_s7'
 conda run -n sciences python grmhd/plot_thermal_map.py build/mhd-cpu/thermal96.csv docs/S7_THERMAL_MAP.png
 ~~~
 
-Les mesures longues du critère A de S7 sont séparées. La cible CTest courte ne
-mesure pas de taux : elle vérifie la théorie linéaire, l'ensemencement du
-vecteur propre, les bilans et le contre-test de stabilité. L'option `--measure`
-active les seuils sur le taux.
+The long S7 criterion A measurements are separate. The short CTest target does
+not measure any rate: it checks linear theory, the seeding of the eigenvector,
+the budgets and the stability counter-test. The `--measure` option enables the
+thresholds on the rate.
 
 ~~~powershell
-# Quatuor de convergence en theta : 16 / 32 / 48 / 64 cellules par longueur
-# d'onde verticale dans la bande mediane r = 16 a 18. Le dernier coute
-# environ 97 min sur ce CPU.
+# Convergence quartet in theta: 16 / 32 / 48 / 64 cells per vertical
+# wavelength in the middle band r = 16 to 18. The last one costs about
+# 97 min on this CPU.
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 106 --time 300 --verbose
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --time 300 --verbose
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 318 --time 300 --tolerance 0.15 --verbose
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 424 --time 300 --tolerance 0.15 --verbose
-# Independance vis-a-vis de l'amplitude de la graine
+# Independence from the seed amplitude
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --time 300 --seed 3e-7 --verbose
-# Contre-tests : nombre d'onde au-dela de la coupure, puis champ nul
+# Counter-tests: wavenumber beyond the cutoff, then zero field
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --kappa 2.4 --nt 212 --time 150 --verbose
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --kappa 0 --nt 212 --time 150 --verbose
-# Temps double a resolution fixe, pour separer la resolution verticale du
-# temps ecoule en unites de 1/Omega. Graine abaissee pour rester lineaire.
-# ATTENTION : cette commande AVORTE a t = 572,9 M sur le bord radial
-# interne et ne rend aucune mesure. Son remplacant a 540 M termine, mais
-# quitte le regime lineaire : planchers au coeur et plafonds de
-# magnetisation. Il ne mesure rien non plus. Voir la section dediee.
+# Doubled time at fixed resolution, to separate vertical resolution from
+# elapsed time in units of 1/Omega. Seed lowered to stay linear.
+# WARNING: this command ABORTS at t = 572.9 M on the inner radial
+# boundary and returns no measurement. Its replacement at 540 M completes,
+# but leaves the linear regime: floors in the core and magnetisation
+# ceilings. It measures nothing either. See the dedicated section.
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --time 600 --seed 1e-8 --verbose
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --time 540 --seed 1e-8 --verbose
-# Controles de domaine. Le coin polaire complet exige aussi le domaine
-# radial penetrant l'horizon, sinon le tunnel polaire ne peut pas
-# s'evacuer : voir la section dediee. Puis la resolution radiale.
+# Domain controls. The full polar wedge also requires the horizon-penetrating
+# radial domain, otherwise the polar funnel cannot drain: see the dedicated
+# section. Then radial resolution.
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 238 --wedge 1.5708 --rin 1.2 --rout 44 --nr 96 --time 300 --verbose
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --measure --nt 212 --nr 40 --time 300 --verbose
-# Table de conception seule, sans evolution
+# Design table only, without evolution
 .\build\mhd-cpu\grmhd_s7_mri_torus.exe --design --nt 212
 ~~~
 
-`--compare` lance deux évolutions avec des planchers thermiques différents. `--repair-control` double l'incrément d'énergie de chaque réparation en conservant le même plancher. `--map` exporte le calcul nominal cellule par cellule. Les résultats détaillés de CTest restent dans `build/mhd-cpu/Testing/Temporary/LastTest.log`. Pour régénérer les 900 lignes de référence, exécuter `python grmhd/magnetic_oracle.py` puis `ctest --test-dir build/mhd-cpu -V -R grmhd_s5_magnetic`. Le test ordinaire lit la table livrée.
+`--compare` runs two evolutions with different thermal floors. `--repair-control` doubles the energy increment of each repair while keeping the same floor. `--map` exports the nominal computation cell by cell. The detailed CTest results stay in `build/mhd-cpu/Testing/Temporary/LastTest.log`. To regenerate the 900 reference lines, run `python grmhd/magnetic_oracle.py` then `ctest --test-dir build/mhd-cpu -V -R grmhd_s5_magnetic`. The ordinary test reads the shipped table.
 
-**Régression finale : 20/20 en 115,58 s** avec deux tests simultanés, dont écriture et relecture HDF5. Bondi–Michel à 512 cellules retrouve 1,54e−5 sur ρ et 4,20e−4 sur le débit maximal à t=500 M. Le tore hydro à 120×72 retrouve 0,360 % d'erreur de densité au cœur et 0,993 % en surface à T. Les deux contre-tests S4 passent également. Le temps de la suite inclut les pilotes magnétiques courts et la colonne locale. Les essais longs du tore se relancent par les commandes dédiées ci-dessus.
+**Final regression: 20/20 in 115.58 s** with two simultaneous tests, including HDF5 writing and re-reading. Bondi-Michel at 512 cells recovers 1.54e-5 on ρ and 4.20e-4 on the maximum flow rate at t=500 M. The hydrodynamic torus at 120x72 recovers 0.360 % density error in the core and 0.993 % at the surface at T. Both S4 counter-tests also pass. The suite time includes the short magnetic drivers and the local column. The long torus trials are relaunched with the dedicated commands above.
 
-## S5 — variables magnétiques
+## S5 — magnetic variables
 
-Dans le repère orthonormé de l'observateur eulérien, les primitives sont la densité propre ρ, la densité d'énergie interne u, la vitesse spatiale projetée Wv et le champ B de cet observateur. On absorbe 4π dans B. Avec p=(Γ−1)u, h=1+(u+p)/ρ et E=B×v, les conservées sont D=ρW, S=ρhW²v+E×B et τ=ρhW²−p−D+(B²+E²)/2. L'inversion encadre Z=ρhW² sur la branche subluminale, impose u≥0 et contrôle le résidu énergétique avant de livrer les primitives. À B=0 elle reprend l'inversion hydro existante. [Noble et al., méthodes d'inversion](https://arxiv.org/abs/astro-ph/0512420)
+In the orthonormal frame of the Eulerian observer, the primitives are the proper density ρ, the internal energy density u, the projected spatial velocity Wv and the field B of that observer. 4π is absorbed into B. With p=(Γ-1)u, h=1+(u+p)/ρ and E=BxV, the conserved variables are D=ρ W, S=ρ h W² v + ExB and τ=ρ h W² - p - D + (B²+E²)/2. The inversion brackets Z=ρ h W² on the subluminal branch, imposes u>=0 and checks the energy residual before delivering the primitives. At B=0 it falls back to the existing hydrodynamic inversion. [Noble et al., inversion methods](https://arxiv.org/abs/astro-ph/0512420)
 
-L'oracle Python construit le quadrivecteur b et le tenseur énergie-impulsion de la théorie idéale en arithmétique décimale à 80 chiffres de précision. Il évalue les composantes contravariantes de T et du tenseur d'induction, puis arrondit les entrées et sorties en binaire64 pour le test C++. La récupération prend les **conservées de l'oracle** en entrée. La grille couvre Γ=4/3, trois densités, trois températures, quatre vitesses propres et cinq directions du champ dont une parallèle, une perpendiculaire et des orientations obliques. Les 180 lignes à champ nul comprennent les répétitions dues aux orientations. Le plus grand W vaut √4901, avec σ=b²/ρ jusqu'à 4,9×10⁷.
+The Python oracle builds the b four-vector and the stress-energy tensor of ideal theory in decimal arithmetic with 80 digits of precision. It evaluates the contravariant components of T and of the induction tensor, then rounds inputs and outputs to binary64 for the C++ test. Recovery takes the **oracle's conserved variables** as input. The grid covers Γ=4/3, three densities, three temperatures, four proper velocities and five field directions including one parallel, one perpendicular and oblique orientations. The 180 zero-field lines include the repetitions due to orientations. The largest W is √(4901), with σ=b²/ρ up to 4.9x10^7.
 
-| Mesure | Maximum mesuré | Critère |
+| Measurement | Measured maximum | Criterion |
 |---|---:|---:|
-| Erreur des conservées / (D+τ) | 3,69e−16 | <2e−14 |
-| Erreur du flux x / (D+τ) | 2,87e−16 | <2e−14 |
-| Erreurs relatives ρ, u et erreur de Wv divisée par W | 1,97e−7 | <2e−6 |
-| Cisaillement sans Maxwell / (D+τ), contre-test | 0,923 | >0,1 |
-| Entrées non physiques rejetées avec sortie préservée | 5/5 | 5/5 |
+| Error of the conserved variables / (D+τ) | 3.69e-16 | <2e-14 |
+| Error of the x flux / (D+τ) | 2.87e-16 | <2e-14 |
+| Relative errors on ρ, u and Wv error divided by W | 1.97e-7 | <2e-6 |
+| Shear without Maxwell / (D+τ), counter-test | 0.923 | >0.1 |
+| Unphysical inputs rejected with output preserved | 5/5 | 5/5 |
 
-La tolérance sur u inclut la perte de chiffres lors de la soustraction de l'énergie électromagnétique. Z demande jusqu'à 78 itérations. Aucun état oracle signalé froid à la précision machine. Un balayage complémentaire de l'amplitude de B jusqu'à 1e−7 teste la décroissance quadratique de l'excès de τ.
+The tolerance on u includes the loss of digits when subtracting the electromagnetic energy. Z requires up to 78 iterations. No oracle state was flagged cold at machine precision. A complementary sweep of the B amplitude down to 1e-7 tests the quadratic decay of the excess in τ.
 
-## S5 — évolution avec flux, induction et gravité
+## S5 — evolution with flux, induction and gravity
 
-Volumes finis, limiteur MC, HLL borné par les cônes de lumière et deux étages SSPRK2. En Kerr–Schild entrant, la grille stocke √γ D, √γ Sᵢ, −√(−g)Tᵗₜ−√γ D et √γ Bⁱ. La co-base orthonormée inclut gᵣφ. Les sources de moment utilisent (√(−g)/2) Tᵅᵝ∂ᵢgᵅᵝ. FLUX-CT partage une force électromotrice par sommet. Le diagnostic mesure la divergence discrète des champs densitisés, à tous les sommets périodiques et aux sommets intérieurs du domaine courbe, à l'initialisation et après chaque pas accepté. [Tóth, 2000](https://doi.org/10.1006/jcph.2000.6519)
+Finite volumes, MC limiter, HLL bounded by the light cones and two SSPRK2 stages. In ingoing Kerr-Schild, the grid stores √(γ) D, √(γ) S_i, -√(-g)T^t_t - √(γ) D and √(γ) B^i. The orthonormal co-basis includes g_rφ. The momentum sources use (√(-g)/2) T^ab d_i g_ab. FLUX-CT shares one electromotive force per corner. The diagnostic measures the discrete divergence of the densitised fields, at every periodic corner and at the interior corners of the curved domain, at initialisation and after every accepted step. [Toth, 2000](https://doi.org/10.1006/jcph.2000.6519)
 
-| Solution et norme | Résolutions | Erreurs successives |
+| Solution and norm | Resolutions | Successive errors |
 |---|---|---|
-| Profil oblique en équilibre de pression totale, translation exacte, L1(Bˣ) | 16×32, 32×64, 64×128 | 7,99e−3 → 1,70e−3 → 3,89e−4 |
-| Choc rapide, L1(ρ) / saut | 128, 256, 512 | 5,70e−2 → 3,55e−2 → 2,15e−2 |
-| Choc lent, même norme | 128, 256, 512 | 9,73e−3 → 5,06e−3 → 3,15e−3 |
-| Onde d'Alfvén continue, L1 combinée des champs transverses / 10 | 128, 256, 512 | 1,11e−2 → 3,17e−3 → 8,10e−4 |
-| Raréfactions switch-on / switch-off, L1 du défaut relatif d'entropie polytropique | 256, 512, 1024 | 5,09e−3 → 2,81e−3 → 1,66e−3 / 5,75e−3 → 3,06e−3 → 1,61e−3 |
-| Atmosphère magnétisée stationnaire Schwarzschild, moyenne de la somme des erreurs relatives ρ,u,Bʳ | 24×12, 48×24, 96×48 | 8,86e−4 → 7,16e−5 → 1,05e−5 |
+| Oblique profile in total pressure equilibrium, exact translation, L1(B^x) | 16x32, 32x64, 64x128 | 7.99e-3 → 1.70e-3 → 3.89e-4 |
+| Fast shock, L1(ρ) / jump | 128, 256, 512 | 5.70e-2 → 3.55e-2 → 2.15e-2 |
+| Slow shock, same norm | 128, 256, 512 | 9.73e-3 → 5.06e-3 → 3.15e-3 |
+| Continuous Alfven wave, combined L1 of the transverse fields / 10 | 128, 256, 512 | 1.11e-2 → 3.17e-3 → 8.10e-4 |
+| Switch-on / switch-off rarefactions, L1 of the relative polytropic entropy defect | 256, 512, 1024 | 5.09e-3 → 2.81e-3 → 1.66e-3 / 5.75e-3 → 3.06e-3 → 1.61e-3 |
+| Stationary magnetised Schwarzschild atmosphere, mean of the sum of the relative errors on ρ, u, B^r | 24x12, 48x24, 96x48 | 8.86e-4 → 7.16e-5 → 1.05e-5 |
 
-Sur 2 048 pas du profil oblique à 12×24, le maximum de divergence passe de **2,00e−14 à 6,27e−2** lorsqu'on désactive CT. Le test exige <2e−11 en nominal et >1e−4 en contre-test. Le profil figé donne 0,191 d'erreur contre 0,0153 pour la translation numérique. Les ordres L1 sur les deux raffinements du profil lisse valent 2,23 et 2,13. Les chocs présentent davantage de diffusion avec les bornes lumineuses HLL.
+Over 2,048 steps of the oblique profile at 12x24, the divergence maximum goes from **2.00e-14 to 6.27e-2** when CT is disabled. The test requires <2e-11 in the nominal case and >1e-4 in the counter-test. The frozen profile gives 0.191 error against 0.0153 for the numerical translation. The L1 orders on the two refinements of the smooth profile are 2.23 and 2.13. The shocks show more diffusion with the HLL light bounds.
 
-Les deux tubes à 1024 cellules donnent p_total=29,1867 et 16,0749 aux plateaux exacts 29,27 et 16,11, tandis que vˣ=0,911737 et 0,850019 pour 0,9115 et 0,8497. Les prélèvements à t=0,35 sont à ξ=(x−0,5)/t=0,81 et 0,66. La collision donne 282,071 et vʸ=−0,67946, références 281,9 et −0,6811. L'onde composée est contrôlée par admissibilité et par différences intergrilles L1(Bʸ) de 0,03329 puis 0,01831. Cette dernière mesure laisse ouverte la décomposition exacte de ses ondes. [Komissarov, états corrigés](https://arxiv.org/abs/astro-ph/0209213) et [Giacomazzo & Rezzolla, plateaux de Riemann](https://arxiv.org/abs/gr-qc/0507102)
+The two 1024-cell tubes give p_total=29.1867 and 16.0749 against the exact plateaus 29.27 and 16.11, while v^x=0.911737 and 0.850019 against 0.9115 and 0.8497. The samples at t=0.35 are at ξ=(x-0.5)/t=0.81 and 0.66. The collision gives 282.071 and v^y=-0.67946, references 281.9 and -0.6811. The compound wave is checked by admissibility and by L1(B^y) inter-grid differences of 0.03329 then 0.01831. This last measurement leaves the exact decomposition of its waves open. [Komissarov, corrected states](https://arxiv.org/abs/astro-ph/0209213) and [Giacomazzo & Rezzolla, Riemann plateaus](https://arxiv.org/abs/gr-qc/0507102)
 
-En Schwarzschild, h√(1−2/r)=1,2 et le champ radial sans courant donne B orthonormé=15/r². L'évolution va jusqu'à t=0,6 M sur un domaine de 4 à 12 M en r et de 0,6 à 2,5 radians en θ. La mesure intérieure couvre r de 5,5 à 10,5 et θ de 0,9 à 2,2. La plus forte divergence atteint 2,06e−13. Une contraction tensorielle indépendante vérifie aussi les flux en Kerr à a=0,94 et r=1,2, 2 et 6 M. Les essais S5 évoluent avec les planchers désactivés et échouent à la première inversion impossible.
+In Schwarzschild, h √(1-2/r)=1.2 and the current-free radial field gives orthonormal B=15/r². The evolution runs to t=0.6 M on a domain from 4 to 12 M in r and from 0.6 to 2.5 radians in θ. The interior measurement covers r from 5.5 to 10.5 and θ from 0.9 to 2.2. The largest divergence reaches 2.06e-13. An independent tensor contraction also checks the fluxes in Kerr at a=0.94 and r=1.2, 2 and 6 M. The S5 trials evolve with the floors disabled and fail at the first impossible inversion.
 
-## S6 — corrections et frontières
+## S6 — corrections and boundaries
 
-La politique agit sur W, ρ, σ=b²/ρ et u. Si l'énergie conservée est insuffisante, une réparation explicite résout un état à u/ρ prescrit, D, S et B fixés. Elle exige des entrées finies et une augmentation de τ. En dehors des essais qui activent cette politique, l'inversion retourne son échec. Le test unitaire force les quatre limites et retrouve W=3, σ=20 et un écart maximal de moment de 3,55e−15 après réparation.
+The policy acts on W, ρ, σ=b²/ρ and u. If the conserved energy is insufficient, an explicit repair solves for a state at prescribed u/ρ, with D, S and B fixed. It requires finite inputs and an increase in τ. Outside the trials that enable this policy, the inversion returns its failure. The unit test forces the four limits and recovers W=3, σ=20 and a maximum momentum deviation of 3.55e-15 after repair.
 
-Le domaine Kerr 24×24 couvre les deux pôles et excise à r=1,4 pour a=0,6. La sortie radiale prolonge les primitives à gradient nul, ce qui autorise une entrée par le bord externe. L'axe impose la parité des composantes polaires et un flux normal nul. À t=1 M, 576 interventions sur ρ et 576 sur u, zéro réparation, flux net de masse +6,35 % de M₀, résidu de masse 1,95e−16, défaut de parité 3,33e−11 et divergence 1,23e−15. Le flux en φ utilise la normale métrique de la face, avec sa composante radiale dans la base locale. Un anneau à r=3 M, θ=1,1, a=0,94 isole le transport périodique en φ sur 1,25 tour. Le raccord est inclus dans la norme. Le couplage simultané des trois directions et le CT 3D restent à développer.
+The 24x24 Kerr domain covers both poles and excises at r=1.4 for a=0.6. The radial outflow extends the primitives with zero gradient, which allows inflow through the outer boundary. The axis imposes the parity of the polar components and zero normal flux. At t=1 M, 576 interventions on ρ and 576 on u, zero repairs, net mass flux +6.35 % of M0, mass residual 1.95e-16, parity defect 3.33e-11 and divergence 1.23e-15. The flux in φ uses the metric normal of the face, with its radial component in the local basis. A ring at r=3 M, θ=1.1, a=0.94 isolates the periodic transport in φ over 1.25 turns. The junction is included in the norm. The simultaneous coupling of the three directions and 3D CT remain to be developed.
 
-Sur 48, 96 et 192 cellules d'anneau, les erreurs L1 de densité sont 7,29e−3, 2,15e−3 et 6,09e−4. Sur les cellules à moins de π/8 de la jonction elles valent 5,00e−3, 1,40e−3 et 3,57e−4. La comparaison à un profil figé donne 0,253 à la résolution fine. Le défaut maximal de la projection tensorielle S5, flux φ inclus, vaut 2,85e−15.
+Over 48, 96 and 192 ring cells, the L1 density errors are 7.29e-3, 2.15e-3 and 6.09e-4. Over the cells less than π/8 from the junction they are 5.00e-3, 1.40e-3 and 3.57e-4. Comparison with a frozen profile gives 0.253 at the fine resolution. The maximum defect of the S5 tensor projection, φ flux included, is 2.85e-15.
 
-## S7 — localisation des corrections du tore
+## S7 — localisation of the torus corrections
 
-Même tore hydrodynamique de Fishbone–Moncrief que S4, a=0,9375, r_in=6 M, r_max=12 M, Γ=4/3. Le potentiel Aφ est proportionnel à max(ρ_FM−0,2,0). Son rotationnel discret initialise la boucle. La normalisation donne max(p)/max(b²/2)=100. Une perturbation relative déterministe de u d'amplitude 0,001 ensemence le tore. Domaine r de 1,2 à 44 M, θ de 0 à π. Atmosphère initiale eulérienne au repos avec ρ=1e−6, u=1e−8. Les bornes nominales sont ρ_min=1e−7, u_min=1e−9, σ_max=100 et W_max=50. T=2π(12³ᐟ²+a) M au maximum de pression. [Tore hydro et paramètres](S4_FISHBONE_MONCRIEF.md)
+Same Fishbone-Moncrief hydrodynamic torus as S4, a=0.9375, r_in=6 M, r_max=12 M, Γ=4/3. The potential A_φ is proportional to max(ρ_FM-0.2,0). Its discrete curl initialises the loop. The normalisation gives max(p)/max(b²/2)=100. A deterministic relative perturbation of u with amplitude 0.001 seeds the torus. Domain r from 1.2 to 44 M, θ from 0 to π. Initial Eulerian atmosphere at rest with ρ=1e-6, u=1e-8. The nominal bounds are ρ_min=1e-7, u_min=1e-9, σ_max=100 and W_max=50. T=2π(12^(3/2)+a) M at the pressure maximum. [Hydrodynamic torus and parameters](S4_FISHBONE_MONCRIEF.md)
 
-Les trois masques sont **eulériens, fixes et exhaustifs**. Ils utilisent ρ_FM analytique au centre initial de chaque cellule, en unités de densité maximale. Cœur si ρ_FM≥0,2, surface si 1e−6<ρ_FM<0,2, atmosphère si ρ_FM≤1e−6. De la matière peut traverser ces régions au cours du temps. Les compteurs incluent chaque intervention aux deux étages RK. Les énergies sont les différences signées de l'énergie de Killing conservée hors masse au repos, intégrées en dr dθ par radian en φ, avec poids RK effectifs 1/2 et 1. L'énergie d'une réparation est mesurée avant les autres corrections. L'incrément du plancher de u est isolé à densité, vitesse et champ fixés. Toutes les énergies du tableau sont divisées par la masse initiale M₀c². L'énergie des flux de bord est comptée indépendamment.
+The three masks are **Eulerian, fixed and exhaustive**. They use the analytic ρ_FM at the initial centre of each cell, in units of maximum density. Core if ρ_FM>=0.2, surface if 1e-6<ρ_FM<0.2, atmosphere if ρ_FM<=1e-6. Matter may cross these regions over time. The counters include every intervention at both RK stages. The energies are the signed differences of the conserved Killing energy excluding rest mass, integrated in dr dtheta per radian in φ, with effective RK weights 1/2 and 1. The energy of a repair is measured before the other corrections. The increment of the u floor is isolated at fixed density, velocity and field. All energies in the table are divided by the initial mass M0 c². The energy of the boundary fluxes is counted independently.
 
-| Grille et durée | Région (cellules) | Planchers u | Réparations | Énergie du plancher / M₀ | Énergie des réparations / M₀ |
+| Grid and duration | Region (cells) | u floors | Repairs | Floor energy / M0 | Repair energy / M0 |
 |---|---|---:|---:|---:|---:|
-| 48×32, T/8 | Cœur (112) | 0 | 0 | 0 | 0 |
-| | Surface (340) | 19 560 | 15 232 | 6,79e−8 | 4,45e−6 |
-| | Atmosphère (1084) | 18 196 | 15 050 | 1,89e−8 | 4,30e−6 |
-| 96×64, T/8 | Cœur (446) | 0 | 0 | 0 | 0 |
-| | Surface (1346) | 90 986 | 60 662 | 2,62e−8 | 6,91e−7 |
-| | Atmosphère (4352) | 25 802 | 24 392 | 1,54e−9 | 1,63e−7 |
-| 192×128, T/32 | Cœur (1790) | 0 | 0 | 0 | 0 |
-| | Surface (5334) | 37 412 | 23 182 | 2,23e−9 | 7,80e−9 |
-| | Atmosphère (17452) | 440 | 0 | 1,61e−11 | 0 |
-| 192×128, T/8 | Cœur (1790) | 0 | 0 | 0 | 0 |
-| | Surface (5334) | 439 688 | 207 734 | 4,23e−8 | 1,31e−7 |
-| | Atmosphère (17452) | 49 348 | 22 652 | 1,75e−9 | 4,88e−9 |
+| 48x32, T/8 | Core (112) | 0 | 0 | 0 | 0 |
+| | Surface (340) | 19,560 | 15,232 | 6.79e-8 | 4.45e-6 |
+| | Atmosphere (1084) | 18,196 | 15,050 | 1.89e-8 | 4.30e-6 |
+| 96x64, T/8 | Core (446) | 0 | 0 | 0 | 0 |
+| | Surface (1346) | 90,986 | 60,662 | 2.62e-8 | 6.91e-7 |
+| | Atmosphere (4352) | 25,802 | 24,392 | 1.54e-9 | 1.63e-7 |
+| 192x128, T/32 | Core (1790) | 0 | 0 | 0 | 0 |
+| | Surface (5334) | 37,412 | 23,182 | 2.23e-9 | 7.80e-9 |
+| | Atmosphere (17452) | 440 | 0 | 1.61e-11 | 0 |
+| 192x128, T/8 | Core (1790) | 0 | 0 | 0 | 0 |
+| | Surface (5334) | 439,688 | 207,734 | 4.23e-8 | 1.31e-7 |
+| | Atmosphere (17452) | 49,348 | 22,652 | 1.75e-9 | 4.88e-9 |
 
-À 96×64, la partition régionale somme à 8,83e−7 M₀c² et le flux net d'énergie entrant à 8,78e−9 M₀c². Le résidu global vaut 1,06e−17 M₀c². Les activations de ρ, W et σ sont nulles. L'énergie déposée diminue d'un facteur dix entre 48 et 96 cellules radiales à durée égale, alors que le nombre d'interventions augmente. Les cellules et pas deviennent plus petits.
+At 96x64, the regional partition sums to 8.83e-7 M0 c² and the net incoming energy flux to 8.78e-9 M0 c². The global residual is 1.06e-17 M0 c². The activations of ρ, W and σ are zero. The deposited energy decreases by a factor of ten between 48 and 96 radial cells at equal duration, while the number of interventions increases. The cells and steps become smaller.
 
-À 192×128 et T/8, le solveur active aussi 142 526 fois le plancher de densité, avec zéro activation des plafonds de W et σ. L'incrément de toutes les corrections vaut 1,799e−7 M₀c², le flux net aux bords +1,058e−8 et le résidu de fermeture +1,03e−16. Les deux colonnes d'énergie du tableau isolent les contributions thermiques.
+At 192x128 and T/8, the solver also activates the density floor 142,526 times, with zero activation of the W and σ ceilings. The increment of all corrections is 1.799e-7 M0 c², the net boundary flux +1.058e-8 and the closure residual +1.03e-16. The two energy columns of the table isolate the thermal contributions.
 
-![Énergie thermique ajoutée au tore à 96×64 après un huitième d'orbite](S7_THERMAL_MAP.png)
+![Thermal energy added to the torus at 96x64 after one eighth of an orbit](S7_THERMAL_MAP.png)
 
-Les dépôts se concentrent le long de la face interne du tore initial, jusqu'aux couches de latitude élevée. Les deux panneaux emploient la même échelle. Le gris correspond à une énergie ajoutée nulle. Le trait plein suit la limite avec l'atmosphère, le pointillé le bord du cœur. Le CSV contient les énergies signées intégrées dans chaque cellule et son volume propre. Les sorties numériques et CTest fonctionnent sans Matplotlib.
+The deposits concentrate along the inner face of the initial torus, up to the high-latitude layers. Both panels use the same scale. Grey corresponds to zero added energy. The solid line follows the boundary with the atmosphere, the dotted line the edge of the core. The CSV contains the signed energies integrated in each cell and its proper volume. The numerical outputs and CTest work without Matplotlib.
 
-Un recomptage du CSV à 96×64 donne **112 cellules distinctes** avec un dépôt thermique mesurable sur 6144. Il s'agit de 84 des 1346 cellules de surface et de 28 des 4352 cellules d'atmosphère. Respectivement 46 et 26 de ces cellules reçoivent une réparation d'inversion. La surface reçoit 81,3 % de l'énergie thermique ajoutée, l'atmosphère 18,7 %. Le grand nombre d'événements vient donc de corrections répétées dans une couche étroite.
+A recount of the CSV at 96x64 gives **112 distinct cells** with a measurable thermal deposit out of 6144. These are 84 of the 1346 surface cells and 28 of the 4352 atmosphere cells. Respectively 46 and 26 of these cells receive an inversion repair. The surface receives 81.3 % of the added thermal energy, the atmosphere 18.7 %. The large number of events therefore comes from repeated corrections in a narrow layer.
 
-### Effet dynamique à 96×64 après T/8
+### Dynamic effect at 96x64 after T/8
 
-Chaque comparaison repart des mêmes primitives, avec le même pas et les mêmes frontières. Pour ρ et p, le diagnostic est ∫|alt−nom|dV/∫nom dV sur le masque fixe, avec dV=√γ dr dθ. La vitesse est l'écart RMS du vecteur eulérien orthonormé v, pondéré par ρ nominale dV, en unités de c. Le champ est l'écart L2 relatif du vecteur B orthonormé. Ces normes mesurent aussi la propagation des différences vers des cellules où aucune correction locale n'a eu lieu.
+Each comparison restarts from the same primitives, with the same step and the same boundaries. For ρ and p, the diagnostic is int|alt-nom|dV / int nom dV over the fixed mask, with dV=√(γ) dr dtheta. The velocity is the RMS deviation of the orthonormal Eulerian vector v, weighted by the nominal ρ dV, in units of c. The field is the relative L2 deviation of the orthonormal B vector. These norms also measure the propagation of the differences towards cells where no local correction took place.
 
-| Perturbation | Région | Δρ | Δp | RMS Δv/c | ΔB |
+| Perturbation | Region | Drho | Dp | RMS Dv/c | DB |
 |---|---|---:|---:|---:|---:|
-| u_min divisé par dix | Cœur | 1,02e−5 | 1,16e−5 | 1,26e−5 | 1,24e−4 |
-| | Surface | 3,04e−5 | 4,12e−5 | 9,13e−5 | 5,39e−4 |
-| | Atmosphère | 1,20e−2 | 4,85e−3 | 3,25e−3 | 4,07e−3 |
-| Incrément d'énergie doublé à chaque réparation | Cœur | 2,90e−5 | 3,54e−5 | 2,31e−5 | 2,88e−4 |
-| | Surface | 7,32e−5 | 9,49e−5 | 1,66e−4 | 2,04e−3 |
-| | Atmosphère | 2,20e−2 | 9,11e−3 | 5,72e−3 | 2,17e−2 |
+| u_min divided by ten | Core | 1.02e-5 | 1.16e-5 | 1.26e-5 | 1.24e-4 |
+| | Surface | 3.04e-5 | 4.12e-5 | 9.13e-5 | 5.39e-4 |
+| | Atmosphere | 1.20e-2 | 4.85e-3 | 3.25e-3 | 4.07e-3 |
+| Energy increment doubled at each repair | Core | 2.90e-5 | 3.54e-5 | 2.31e-5 | 2.88e-4 |
+| | Surface | 7.32e-5 | 9.49e-5 | 1.66e-4 | 2.04e-3 |
+| | Atmosphere | 2.20e-2 | 9.11e-3 | 5.72e-3 | 2.17e-2 |
 
-Le contre-test réduit le nombre de réparations ultérieures (32 976 en surface, 14 548 dans l'atmosphère). L'énergie totale déposée devient 8,62e−7 M₀c². La sensibilité de l'atmosphère atteint quelques pourcents et celle du cœur reste bien en dessous de 1 % sur cet intervalle. Une extrapolation à plusieurs orbites demanderait d'autres mesures. Les deux paires à 96 cellules ont pris 77 s chacune en exécution concurrente. Le seuil de régression sur la paire nominale est 1 % sur ρ et p au cœur, 1e−3 c sur la vitesse. Les bilans globaux doivent fermer à 1e−10 de M₀ et la partition des corrections thermiques à 1e−12 lorsque les autres limites restent inactives.
+The counter-test reduces the number of subsequent repairs (32,976 at the surface, 14,548 in the atmosphere). The total deposited energy becomes 8.62e-7 M0 c². The sensitivity of the atmosphere reaches a few per cent and that of the core stays well below 1 % over this interval. An extrapolation to several orbits would require other measurements. The two pairs at 96 cells took 77 s each in concurrent execution. The regression threshold on the nominal pair is 1 % on ρ and p in the core, 1e-3 c on the velocity. The global budgets must close to 1e-10 of M0 and the partition of the thermal corrections to 1e-12 when the other limits stay inactive.
 
-### Contre-test prolongé à une demi-orbite
+### Extended counter-test to half an orbit
 
-La paire 96×64 avec incrément de réparation doublé a pris **260,1 s** à T/2. La mesure utilise les mêmes cellules et les mêmes normes. Les deux énergies de chaque ligne sont celles de la politique nominale, en unités de M₀c².
+The 96x64 pair with doubled repair increment took **260.1 s** at T/2. The measurement uses the same cells and the same norms. The two energies on each line are those of the nominal policy, in units of M0 c².
 
-| Région | Planchers u / réparations | Énergie plancher / réparation | Δρ | Δp | RMS Δv/c | ΔB |
+| Region | u floors / repairs | Floor / repair energy | Drho | Dp | RMS Dv/c | DB |
 |---|---:|---:|---:|---:|---:|---:|
-| Cœur | 0 / 0 | 0 / 0 | 7,41e−4 | 1,12e−3 | 2,85e−4 | 1,42e−2 |
-| Surface | 488 858 / 226 956 | 2,54e−7 / 4,57e−6 | 1,33e−3 | 2,69e−3 | 1,40e−3 | 5,01e−2 |
-| Atmosphère | 94 584 / 91 376 | 6,01e−9 / 1,17e−6 | 2,18e−1 | 3,04e−1 | 3,31e−2 | 2,26e−1 |
+| Core | 0 / 0 | 0 / 0 | 7.41e-4 | 1.12e-3 | 2.85e-4 | 1.42e-2 |
+| Surface | 488,858 / 226,956 | 2.54e-7 / 4.57e-6 | 1.33e-3 | 2.69e-3 | 1.40e-3 | 5.01e-2 |
+| Atmosphere | 94,584 / 91,376 | 6.01e-9 / 1.17e-6 | 2.18e-1 | 3.04e-1 | 3.31e-2 | 2.26e-1 |
 
-À T/2, la couche atmosphérique dépend fortement du traitement des énergies invalides. Même sans dépôt thermique direct au cœur, son champ change de 1,42 % entre politiques. Le plancher de densité intervient 55 568 fois en nominal et 58 218 fois dans le contre-test. Le bilan de la branche nominale donne 6,00e−6 M₀c² d'énergie ajoutée toutes corrections confondues, 3,94e−7 aux frontières et −1,02e−17 de résidu. Une fermeture de bilan à l'arrondi coexiste ici avec une incertitude dynamique mesurable.
+At T/2, the atmospheric layer depends strongly on the treatment of invalid energies. Even without direct thermal deposit in the core, its field changes by 1.42 % between policies. The density floor intervenes 55,568 times in the nominal case and 58,218 times in the counter-test. The budget of the nominal branch gives 6.00e-6 M0 c² of added energy across all corrections, 3.94e-7 at the boundaries and -1.02e-17 of residual. A budget closing at rounding level coexists here with a measurable dynamic uncertainty.
 
-## Résolution et croissance de la MRI
+## Resolution and MRI growth
 
-Le diagnostic initial Qθ=2π |b^hatθ| / [√(ρh+b²) Ωuᵗ √gθθ Δθ] estime le nombre de cellules par longueur d'onde caractéristique. La médiane porte sur la rangée la plus proche de l'équateur côté θ>π/2, entre 8 et 18 M. Les énergies du tableau sont les intégrales eulériennes de B̂r²+B̂θ² et B̂φ² sur ce même intervalle radial et |θ−π/2|≤0,3, pondérées par le volume propre. La composante torique orthonormée inclut le terme gᵣφ dès l'initialisation. [Hawley, Guan & Krolik, résolution des disques](https://arxiv.org/abs/1103.5987)
+The initial diagnostic Qtheta=2π |b^hat_θ| / [√(ρ h + b²) Ω u^t √(g_θθ) Dtheta] estimates the number of cells per characteristic wavelength. The median is taken over the row closest to the equator on the θ>π/2 side, between 8 and 18 M. The energies in the table are the Eulerian integrals of Bhat_r²+Bhat_θ² and Bhat_φ² over the same radial interval and |θ-π/2|<=0.3, weighted by the proper volume. The orthonormal toroidal component includes the g_rφ term from initialisation onwards. [Hawley, Guan & Krolik, disc resolution](https://arxiv.org/abs/1103.5987)
 
-| Grille | Qθ initial médian | E_poloïdale(T/8) / E_pol(0) | E_torique(T/8) / E_pol(0) | max de la divergence | Temps pour une évolution nominale |
+| Grid | Initial median Qtheta | E_poloidal(T/8) / E_pol(0) | E_toroidal(T/8) / E_pol(0) | Divergence maximum | Time for one nominal evolution |
 |---|---:|---:|---:|---:|---:|
-| 48×32 | 0,467 | 0,438 | 0,344 | 5,50e−14 | 2,7 s |
-| 96×64 | 0,846 | 0,758 | 0,844 | 2,14e−13 | 31,9 s |
-| 192×128 | 1,676 | 0,909 | 1,183 | 9,45e−13 | 258,7 s |
+| 48x32 | 0.467 | 0.438 | 0.344 | 5.50e-14 | 2.7 s |
+| 96x64 | 0.846 | 0.758 | 0.844 | 2.14e-13 | 31.9 s |
+| 192x128 | 1.676 | 0.909 | 1.183 | 9.45e-13 | 258.7 s |
 
-Le raffinement réduit la perte d'énergie poloïdale. La rotation différentielle peut enrouler le champ et augmenter B̂φ même sans amplification exponentielle d'un mode MRI. Le tore montre une forte dépendance à la résolution et aucune pente globale validée. À maillage uniforme et boucle identique, extrapoler Qθ≈10 donne environ 1152×768 cellules. En supposant un coût proportionnel à N³ en 2D explicite et le temps mesuré à 192, **une orbite coûterait environ cinq jours sur ce CPU**. C'est une extrapolation avant effets de cache et de mémoire. Qθ est un indicateur local et le passage à dix cellules ne suffit pas à établir la convergence d'un taux. Une grille concentrée sur le disque et la projection d'un mode identifié permettraient une mesure plus économique. La comparaison turbulente de Porth demande un solveur 3D, le débit et le flux magnétique à l'horizon, et des séries sur des temps beaucoup plus longs. [Porth et al., 2019](https://arxiv.org/abs/1904.04923)
+Refinement reduces the loss of poloidal energy. Differential rotation can wind the field and increase Bhat_φ even without exponential amplification of an MRI mode. The torus shows a strong dependence on resolution and no validated global slope. On a uniform mesh with an identical loop, extrapolating Qtheta~10 gives about 1152x768 cells. Assuming a cost proportional to N³ in explicit 2D and the time measured at 192, **one orbit would cost about five days on this CPU**. This is an extrapolation before cache and memory effects. Qtheta is a local indicator and reaching ten cells is not enough to establish the convergence of a rate. A grid concentrated on the disc and the projection of an identified mode would allow a more economical measurement. The turbulent comparison of Porth requires a 3D solver, the flow rate and the magnetic flux at the horizon, and series over much longer times. [Porth et al., 2019](https://arxiv.org/abs/1904.04923)
 
-### Mesure indépendante en colonne locale
+### Independent measurement in a local column
 
-`grmhd_s7_mri_column` isole le mode canal dans une colonne verticale périodique de longueur unité, sans stratification. Le flux magnétique, la reconstruction, l'intégrateur et la récupération sont les mêmes que pour S5. Le test ajoute au second membre les forces de rotation du modèle local linéarisé sur le fond uniforme et l'induction par le cisaillement. Il garde les termes de travail jusqu'à l'ordre quadratique. Domaine de cette approximation : perturbations de 1e−6 ou 1e−7, ρ₀=1, u₀=0,01, Bz=0,02. Elle exclut les gradients radiaux, la courbure et la saturation non linéaire.
+`grmhd_s7_mri_column` isolates the channel mode in a periodic vertical column of unit length, without stratification. The magnetic flux, the reconstruction, the integrator and the recovery are the same as for S5. The test adds to the right-hand side the rotation forces of the local model linearised on the uniform background, and the induction by shear. It keeps the work terms up to quadratic order. Domain of this approximation: perturbations of 1e-6 or 1e-7, ρ_0=1, u_0=0.01, Bz=0.02. It excludes radial gradients, curvature and non-linear saturation.
 
-Pour q=−d ln Ω/d ln r=3/2, κ²=Ω². La relation de dispersion indépendante est s⁴+(κ²+2K²)s²+K²(K²−2qΩ²)=0 avec K=k v_A, k=2π et v_A=Bz/√(ρh+Bz²). Le choix K/Ω=√15/4 prédit s/Ω=3/4. Le test initialise le vecteur propre puis ajuste par moindres carrés le logarithme de la projection de v_radial sur cos(kz), à cinq temps entre Ωt=0,5 et 2,5. [Hawley & Balbus, simulations locales et test du régime linéaire](https://adsabs.harvard.edu/pdf/1991ApJ...376..223H)
+For q=-d ln Ω/d ln r=3/2, κ²=Ω². The independent dispersion relation is s⁴+(κ²+2K²)s²+K²(K²-2q Ω²)=0 with K=k v_A, k=2π and v_A=Bz/√(ρ h + Bz²). The choice K/Ω=√(15)/4 predicts s/Ω=3/4. The test initialises the eigenvector then fits, by least squares, the logarithm of the projection of v_radial on cos(kz), at five times between Ω t=0.5 and 2.5. [Hawley & Balbus, local simulations and test of the linear regime](https://adsabs.harvard.edu/pdf/1991ApJ...376..223H)
 
-| Cellules par longueur d'onde | s/Ω mesuré | Écart à 0,75 | Gain maximal mesuré |
+| Cells per wavelength | Measured s/Ω | Deviation from 0.75 | Measured maximum gain |
 |---:|---:|---:|---:|
-| 32 | 0,697213 | 0,052787 | 5,708 |
-| 64 | 0,743800 | 0,006200 | 6,419 |
-| 128 | 0,749250 | 0,000750 | 6,508 |
+| 32 | 0.697213 | 0.052787 | 5.708 |
+| 64 | 0.743800 | 0.006200 | 6.419 |
+| 128 | 0.749250 | 0.000750 | 6.508 |
 
-Diviser la graine par dix donne encore 0,749250 à 128 cellules. Le contrôle à rotation rigide q=0, avec la même graine à 64 cellules, donne un gain maximal de 0,992 aux instants de mesure. Le test exige une décroissance de l'erreur, un écart final <0,015 Ω et un changement <1e−4 Ω avec la graine plus faible. La tolérance sur le taux sépare la grille fine du résultat sous-résolu à 32 cellules. La colonne valide le taux dans le modèle local, pas sur le tore. La section suivante attaque le critère A sur le tore lui-même.
+Dividing the seed by ten still gives 0.749250 at 128 cells. The control at rigid rotation q=0, with the same seed at 64 cells, gives a maximum gain of 0.992 at the measurement instants. The test requires a decrease of the error, a final deviation <0.015 Ω and a change <1e-4 Ω with the weaker seed. The tolerance on the rate separates the fine grid from the under-resolved result at 32 cells. The column validates the rate in the local model, not on the torus. The following section attacks criterion A on the torus itself.
 
-## Critère A — taux de croissance d'un mode identifié sur le tore de Kerr
+## Criterion A — growth rate of an identified mode on the Kerr torus
 
-Mesures du 27 novembre 2026, même machine et même build. Cible
-`grmhd_s7_mri_torus`. Le montage de la boucle poloidale β≈100 subit son champ,
-donc sa longueur d'onde MRI, donc son coût de maillage. Ici le champ **et** le
-mode sont choisis.
+Measurements of 27 November 2026, same machine and same build. Target
+`grmhd_s7_mri_torus`. The β~100 poloidal loop setup is subject to its own
+field, hence to its MRI wavelength, hence to its meshing cost. Here the field
+**and** the mode are chosen.
 
-### Montage
+### Setup
 
-Tore de Fishbone–Moncrief inchangé (a=0,9375, r_in=6, r_max=12, Γ=4/3), auquel
-on ajoute un **champ vertical confiné en bande radiale**, construit à partir du
-potentiel azimutal Aφ = F(r)·sin²θ·S(ρ_FM) :
+Unchanged Fishbone-Moncrief torus (a=0.9375, r_in=6, r_max=12, Γ=4/3), to
+which a **vertical field confined to a radial band** is added, built from the
+azimuthal potential A_φ = F(r) sin²(θ) S(ρ_FM):
 
-* `F'(r)` est intégré numériquement pour que la composante θ orthonormée
-  équatoriale vaille exactement −B₀(r) avec v_A = κ·Ω(r)/k. Le rapport
-  **K/Ω = k v_A/Ω est donc constant sur toute la bande** : tous les anneaux
-  mesurés partagent le même point de la relation de dispersion. Vérification sur
-  le maillage : v_A réalisé contre v_A conçu à 0,3–1,8 %, et K/Ω mesuré entre
-  1,003 et 1,019 pour une cible de 1.
-* `S(ρ_FM)` est un raccord régulier entre ρ_FM = 0,03 et 0,12, pair autour de
-  l'équateur. Il laisse donc le champ **exactement vertical à l'équateur** et
-  vide l'atmosphère de tout champ : sans lui, σ = b²/ρ atteint 185 là où ρ
-  tombe à 1e−6 et le plafond σ_max = 100 se déclenche.
-* Le rotationnel est discret, donc ∇·B est nul à l'arrondi par construction, au
-  même titre que la boucle de `grmhd_s7_loop`.
+* `F'(r)` is integrated numerically so that the equatorial orthonormal θ
+  component is exactly -B_0(r) with v_A = κ Ω(r)/k. The ratio
+  **K/Ω = k v_A/Ω is therefore constant over the whole band**: all
+  measured rings share the same point of the dispersion relation. Verification
+  on the mesh: realised v_A against designed v_A to 0.3-1.8 %, and K/Ω
+  measured between 1.003 and 1.019 for a target of 1.
+* `S(rho_FM)` is a smooth joint between ρ_FM = 0.03 and 0.12, even about the
+  equator. It therefore leaves the field **exactly vertical at the equator**
+  and empties the atmosphere of any field: without it, σ = b²/ρ reaches
+  185 where ρ falls to 1e-6 and the ceiling σ_max = 100 triggers.
+* The curl is discrete, so div B is zero at rounding level by construction,
+  just as for the loop of `grmhd_s7_loop`.
 
-La graine est le **vecteur propre exact du mode canal local**, dont la partie
-magnétique passe elle aussi par un potentiel. Avec les amplitudes complexes
-à e^{st+ikz} et V = δv_r :
+The seed is the **exact eigenvector of the local channel mode**, whose magnetic
+part also goes through a potential. With the complex amplitudes at e^{st+ikz}
+and V = dv_r:
 
-    U/V = Ω s (q K²/s² − (2−q)) / (s² + K²)
-    δB_r   = − V (k B_z / s) sin(kz)
-    δB_φ   = − V (k B_z / s) (U/V − qΩ/s) sin(kz)
+    U/V = Ω s (q K²/s² - (2-q)) / (s² + K²)
+    dB_r   = - V (k B_z / s) sin(kz)
+    dB_φ = - V (k B_z / s) (U/V - q Ω/s) sin(kz)
 
-Cette dérivation est **croisée avec la colonne locale déjà validée** : à q=3/2
-et K/Ω=√15/4 elle rend s = 0,75 Ω et U/V = 1 exactement, c'est-à-dire le
-vecteur propre et le taux de `grmhd_s7_mri_column`. Résidu de la quartique
-à l'exécution : 2,22e−16. Le test refuse de démarrer sinon.
+This derivation is **cross-checked against the already validated local
+column**: at q=3/2 and K/Ω=√(15)/4 it returns s = 0.75 Ω and
+U/V = 1 exactly, that is, the eigenvector and the rate of
+`grmhd_s7_mri_column`. Residual of the quartic at runtime: 2.22e-16. The test
+refuses to start otherwise.
 
-### Deux choix de méthode imposés par la mesure
+### Two method choices imposed by the measurement
 
-**Runs appariés.** Ajouter un champ vertical à un équilibre de Fishbone–
-Moncrief laisse un gradient de pression magnétique radial d'ordre 1/β, et le
-tore répond par un réajustement à δv ≈ c_s/β ≈ 8e−4. C'est 250 fois la graine
-utilisable et ce n'est pas une exponentielle : soustraire l'état initial ne
-suffit pas, et un ajustement construit ainsi ajuste du bruit (résidus
-logarithmiques jusqu'à 1,4 dans une première version). Deux évolutions
-identiques sont donc menées, l'une ensemencée et l'autre non, **avec les mêmes
-pas de temps**, et tous les diagnostics utilisent leur différence cellule par
-cellule au même instant.
+**Paired runs.** Adding a vertical field to a Fishbone-Moncrief equilibrium
+leaves a radial magnetic pressure gradient of order 1/β, and the torus
+responds with a readjustment at dv ~ c_s/β ~ 8e-4. That is 250 times the
+usable seed and it is not an exponential: subtracting the initial state is not
+enough, and a fit built that way fits noise (logarithmic residuals up to 1.4 in
+a first version). Two identical evolutions are therefore carried out, one
+seeded and one not, **with the same time steps**, and all the diagnostics use
+their cell-by-cell difference at the same instant.
 
-**Ajustement anneau par anneau.** Ω varie de 12 % sur deux unités de masse en
-rayon. Une bande radiale large mélange donc des taux différents et sa pente
-tardive dérive vers l'anneau le plus rapide au lieu de mesurer quoi que ce
-soit. Chaque anneau porte son propre ajustement, sa propre prédiction locale et
-sa propre fenêtre. À l'intérieur d'un anneau, la dispersion du taux prédit due
-à la stratification verticale de v_A ne vaut que **±0,1 %**, parce que K/Ω = 1
-est placé au maximum de s(K) où ds/dK = 0.
+**Ring-by-ring fit.** Ω varies by 12 % over two mass units in radius. A
+wide radial band therefore mixes different rates and its late slope drifts
+towards the fastest ring instead of measuring anything. Each ring carries its
+own fit, its own local prediction and its own window. Inside a ring, the spread
+of the predicted rate due to the vertical stratification of v_A is only
+**±0.1 %**, because K/Ω = 1 is placed at the maximum of s(K) where
+ds/dK = 0.
 
-### Vecteur propre réellement écrit sur le maillage
+### Eigenvector actually written on the mesh
 
-Les quatre projections mesurées à t=0 contre le vecteur propre analytique, à
-nt=212, anneau r=13,1 :
+The four projections measured at t=0 against the analytic eigenvector, at
+nt=212, ring r=13.1:
 
-| Composante | mesuré / attendu | écart relatif |
+| Component | measured / expected | relative deviation |
 |---|---:|---:|
-| δv_r | 3,000e−6 / 3,000e−6 | 4,0e−8 |
-| δv_φ | 3,0308e−6 / 3,0308e−6 | 5,0e−8 |
-| δB_r | −3,60391e−6 / −3,60241e−6 | 4,1e−4 |
-| δB_φ | 3,57468e−6 / 3,56992e−6 | 1,3e−3 |
+| dv_r | 3.000e-6 / 3.000e-6 | 4.0e-8 |
+| dv_φ | 3.0308e-6 / 3.0308e-6 | 5.0e-8 |
+| dB_r | -3.60391e-6 / -3.60241e-6 | 4.1e-4 |
+| dB_φ | 3.57468e-6 / 3.56992e-6 | 1.3e-3 |
 
-L'écart sur δB_r vaut 1,8e−2 à nt=46, 2,6e−3 à nt=106 et 8,7e−4 à nt=318 :
-c'est la discrétisation du rotationnel. Le test échoue au-delà de 3 %.
+The deviation on dB_r is 1.8e-2 at nt=46, 2.6e-3 at nt=106 and 8.7e-4 at
+nt=318: this is the discretisation of the curl. The test fails beyond 3 %.
 
-Ce contrôle a sorti **trois erreurs réelles** qu'un test ne regardant que
-« est-ce que ça croît » n'aurait pas vues :
+This check brought out **three real errors** that a test only asking
+"is it growing" would not have seen:
 
-1. La perturbation était écrite sur `ũ` alors que le vecteur propre porte sur
-   la vitesse orthonormée v. L'inversion exacte au premier ordre est
-   δũ = W(δv + ũ(ũ·δv)) ; sans le second terme, δv_r est faux de 11 % et
-   δv_φ de 16 % à ces rayons.
-2. La cobase du solveur a e_φ avec une jambe radiale H (terme g_rφ), donc le
-   δB_r semé injecte déjà (H/A)·δB_r dans la composante azimutale orthonormée,
-   soit 7,7 % à r=13. Ce terme est maintenant retiré explicitement.
-3. Soustraire l'état initial annulait la graine, le gain maximal valant
-   exactement 1. D'où les runs appariés.
+1. The perturbation was written on `utilde` whereas the eigenvector applies to
+   the orthonormal velocity v. The exact first-order inversion is
+   dutilde = W(dv + utilde(utilde.dv)); without the second term, dv_r is wrong
+   by 11 % and dv_φ by 16 % at these radii.
+2. The solver co-basis has e_φ with a radial leg H (the g_rφ term), so the
+   seeded dB_r already injects (H/A) dB_r into the orthonormal azimuthal
+   component, that is 7.7 % at r=13. This term is now removed explicitly.
+3. Subtracting the initial state cancelled the seed, the maximum gain being
+   exactly 1. Hence the paired runs.
 
-### Référence analytique par bande
+### Analytic reference per band
 
-Relation de dispersion locale s⁴ + s²(κ² + 2K²) + K²(K² − 2qΩ²) = 0, avec la
-loi de rotation du tore lui-même : Ω(r) de la solution à ℓ constant,
-q = −dlnΩ/dlnr par différences centrées, et κ² = (4−2q)Ω². Le tore est à
-ℓ constant, donc q tend vers 2 au loin et ne vaut que 1,73 à r=13.
-[Balbus & Hawley, analyse locale](https://doi.org/10.1103/RevModPhys.70.1)
+Local dispersion relation s⁴ + s²(κ² + 2K²) + K²(K² - 2q Ω²) = 0,
+with the rotation law of the torus itself: Ω(r) from the constant-l
+solution, q = -dlnΩ/dlnr by central differences, and
+κ² = (4-2q)Ω². The torus is at constant l, so q tends to 2 far away
+and is only 1.73 at r=13.
+[Balbus & Hawley, local analysis](https://doi.org/10.1103/RevModPhys.70.1)
 
-| Bande | Ω | q | κ²/Ω² | β | kH | v_φ² | Ω·t_end | s_prédit/Ω |
+| Band | Ω | q | κ²/Ω² | β | kH | v_φ² | Ω t_end | s_predicted/Ω |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| r = 13 à 15 | 0,0202 → 0,0157 | 1,733 → 1,776 | 0,533 → 0,448 | 56 → 77 | 11,0 | 0,064 | 5,43 | 0,866 → 0,885 |
-| r = 16 à 18 | 0,0140 → 0,0116 | 1,794 → 1,819 | 0,413 → 0,362 | 88 → 118 | 14,7 | 0,048 | 3,84 | 0,897 → 0,908 |
-| r = 19 à 21 | 0,0102 → 0,0087 | 1,836 → 1,854 | 0,328 → 0,293 | 145 → 190 | 18,2 | 0,036 | 2,85 | 0,918 → 0,927 |
+| r = 13 to 15 | 0.0202 → 0.0157 | 1.733 → 1.776 | 0.533 → 0.448 | 56 → 77 | 11.0 | 0.064 | 5.43 | 0.866 → 0.885 |
+| r = 16 to 18 | 0.0140 → 0.0116 | 1.794 → 1.819 | 0.413 → 0.362 | 88 → 118 | 14.7 | 0.048 | 3.84 | 0.897 → 0.908 |
+| r = 19 to 21 | 0.0102 → 0.0087 | 1.836 → 1.854 | 0.328 → 0.293 | 145 → 190 | 18.2 | 0.036 | 2.85 | 0.918 → 0.927 |
 
-### Convergence du taux mesuré
+### Convergence of the measured rate
 
-Domaine r de 10 à 26, nr=64, coin θ = π/2 ± 0,7 rad, λ = 3,6 M (k = 1,74533),
-graine 3e−6, t_end = 300 M, 24 échantillons. Le rapport est la **médiane sur
-les anneaux de la bande** de s_mesuré/s_prédit. La fenêtre d'ajustement est
-fixée avant mesure : gain entre e^0,6 et e^3,0, au moins 5 échantillons.
+Domain r from 10 to 26, nr=64, θ wedge = π/2 ± 0.7 rad, λ = 3.6 M
+(k = 1.74533), seed 3e-6, t_end = 300 M, 24 samples. The ratio is the **median
+over the rings of the band** of s_measured/s_predicted. The fit window is
+fixed before measurement: gain between e^0.6 and e^3.0, at least 5 samples.
 
-| nt | cellules par λ interne / médiane / externe | interne | médiane | externe |
+| nt | cells per λ inner / middle / outer | inner | middle | outer |
 |---:|---|---:|---:|---:|
-| 106 | 19,5 / 16,1 / 13,6 | **0,8325** (8/8) | non mesurable (2/8) | aucune croissance (0/8) |
-| 212 | 39,0 / 32,1 / 27,3 | **1,0376** (8/8) | **0,7022** (8/8) | non mesurable (4/8) |
-| 318 | 58,5 / 48,2 / 40,9 | **1,0525** (8/8) | **0,8473** (8/8) | **0,2748** (8/8) |
-| 424 | 78,0 / 64,2 / 54,6 | **1,0594** (8/8) | **0,8919** (8/8) | **0,3984** (8/8) |
+| 106 | 19.5 / 16.1 / 13.6 | **0.8325** (8/8) | not measurable (2/8) | no growth (0/8) |
+| 212 | 39.0 / 32.1 / 27.3 | **1.0376** (8/8) | **0.7022** (8/8) | not measurable (4/8) |
+| 318 | 58.5 / 48.2 / 40.9 | **1.0525** (8/8) | **0.8473** (8/8) | **0.2748** (8/8) |
+| 424 | 78.0 / 64.2 / 54.6 | **1.0594** (8/8) | **0.8919** (8/8) | **0.3984** (8/8) |
 
-Le nombre entre parenthèses est le nombre d'anneaux ayant produit un
-ajustement exploitable sur le nombre d'anneaux instables. **Un groupe
-incomplet n'est pas une mesure** : à nt=106 la bande médiane affichait un
-rapport médian de 1,08, mais sur 2 anneaux sur 8, les six autres oscillant.
-C'est un artefact de sélection par la fenêtre de gain, et le test le rejette
-par la condition `missing = 0`. Ce 1,08 ne figure pas comme résultat.
+The number in parentheses is the number of rings that produced a usable fit out
+of the number of unstable rings. **An incomplete group is not a measurement**:
+at nt=106 the middle band showed a median ratio of 1.08, but over 2 rings out
+of 8, the other six oscillating. That is a selection artefact of the gain
+window, and the test rejects it through the `missing = 0` condition. This 1.08
+does not appear as a result.
 
-Qualité des ajustements, mesurée par le résidu logarithmique maximal. À nt=318 :
-0,034 à 0,081 dans la bande interne, 0,068 à 0,124 dans la médiane, jusqu'à 0,249
-dans l'externe. À nt=424 : 0,033 à 0,082, puis 0,067 à 0,128, puis **0,123 à
-0,417**. **Le résidu diagnostique lui-même le problème** : dans la bande externe
-les séries ne sont pas des exponentielles, et raffiner le maillage ne les y
-ramène pas — il **dégrade** le résidu externe de 0,249 à 0,417, le transitoire
-non exponentiel y étant désormais résolu au lieu d'être amorti numériquement.
-Deux anneaux externes rendent même une pente négative, −0,116 Ω à r = 20,625 à
-nt=424 comme −0,150 Ω à nt=318 : la projection n'y suit aucun mode croissant
-unique, et leur médiane de bande ne décrit aucun taux.
+Fit quality, measured by the maximum logarithmic residual. At nt=318:
+0.034 to 0.081 in the inner band, 0.068 to 0.124 in the middle, up to 0.249
+in the outer. At nt=424: 0.033 to 0.082, then 0.067 to 0.128, then **0.123 to
+0.417**. **The residual diagnoses the problem by itself**: in the outer band
+the series are not exponentials, and refining the mesh does not bring them back
+to exponentials — it **degrades** the outer residual from 0.249 to 0.417, the
+non-exponential transient now being resolved instead of numerically damped.
+Two outer rings even return a negative slope, -0.116 Ω at r = 20.625 at
+nt=424 as well as -0.150 Ω at nt=318: the projection there follows no
+single growing mode, and their band median describes no rate.
 
-Vérification indépendante de l'identification du mode, à nt=424 : le rapport
-δB/δv réellement mesuré dans la fenêtre d'ajustement, comparé au −k·b_z/s
-qu'impose le vecteur propre. Il tombe à **0,2 à 1,9 %** de la valeur prédite
-dans la bande médiane, contre 12 à 17 % dans l'interne et 11 à 73 % dans
-l'externe. Le déficit de taux de 10,8 % de la bande médiane n'est donc **pas**
-une erreur d'identification : c'est bien le mode canal local qui y croît, avec
-la structure propre attendue à 2 % près. Que la bande interne, dont le taux
-est le mieux accordé, porte une structure propre **moins** bonne que celle de
-la médiane n'est pas expliqué ici et reste un point ouvert.
+Independent verification of the mode identification, at nt=424: the dB/dv
+ratio actually measured in the fit window, compared with the -k b_z/s that the
+eigenvector imposes. It falls within **0.2 to 1.9 %** of the predicted value in
+the middle band, against 12 to 17 % in the inner and 11 to 73 % in the outer.
+The 10.8 % rate deficit of the middle band is therefore **not** an
+identification error: it really is the local channel mode growing there, with
+the expected eigenstructure to within 2 %. That the inner band, whose rate is
+the best matched, carries a **worse** eigenstructure than the middle one is not
+explained here and remains an open point.
 
-### Ordre de convergence observé
+### Observed convergence order
 
-Les trois grilles exploitables de la bande médiane, 0,7022 puis 0,8473 puis
-0,8919, donnent des incréments de 0,1451 puis 0,0445. En posant
-rapport(h) = A − B·h^p avec h = 1/nt, ces trois points fixent **p = 2,36** et
-une limite **A = 0,938**, soit un écart résiduel de 0,062. La bande interne,
-1,0376 puis 1,0525 puis 1,0594, donne p = 1,19 et A = 1,077, soit 0,077.
+The three usable grids of the middle band, 0.7022 then 0.8473 then 0.8919,
+give increments of 0.1451 then 0.0445. Writing ratio(h) = A - B h^p with
+h = 1/nt, these three points fix **p = 2.36** and a limit **A = 0.938**, that
+is a residual deviation of 0.062. The inner band, 1.0376 then 1.0525 then
+1.0594, gives p = 1.19 and A = 1.077, that is 0.077.
 
-Ces deux extrapolations sont **indicatives et non mesurées** : trois points
-pour trois paramètres, donc zéro degré de liberté et aucun résidu à examiner.
-L'ordre de 1,19 de la bande interne est de plus trop bas pour un schéma
-d'ordre deux sur un problème lisse, ce qui suggère que sa dérive résiduelle
-n'obéit pas à une seule loi de puissance. Les tester exige une cinquième
-grille : nt=530 prédit 0,911 dans la bande médiane et 1,063 dans l'interne,
-pour environ trois heures de CPU. **Rien dans le verdict ne repose sur cette
-extrapolation.**
+These two extrapolations are **indicative and not measured**: three points for
+three parameters, hence zero degrees of freedom and no residual to examine.
+The order of 1.19 of the inner band is moreover too low for a second-order
+scheme on a smooth problem, which suggests that its residual drift does not
+obey a single power law. Testing them requires a fifth grid: nt=530 predicts
+0.911 in the middle band and 1.063 in the inner, for about three hours of CPU.
+**Nothing in the verdict rests on this extrapolation.**
 
-### Ce que la résolution contrôle et ce qu'elle ne contrôle pas
+### What resolution controls and what it does not
 
-Un test d'effondrement sur tous les anneaux de tous les runs **échoue** : à
-résolution comparable, environ 40 cellules par longueur d'onde, la bande
-interne donne 1,04 et la bande externe 0,27. La résolution verticale n'est donc
-pas la seule variable de contrôle. La seconde est le **temps écoulé en unités
-de Ω⁻¹** : 5,43 dans la bande interne, 3,84 dans la médiane, 2,85 dans
-l'externe. La bande externe n'a pas eu le temps de s'installer en croissance
-exponentielle, ce que son résidu logarithmique de 0,25 confirme indépendamment.
+A collapse test over all rings of all runs **fails**: at comparable
+resolution, about 40 cells per wavelength, the inner band gives 1.04 and the
+outer band 0.27. Vertical resolution is therefore not the only control
+variable. The second is the **elapsed time in units of Ω⁻¹**: 5.43 in the
+inner band, 3.84 in the middle, 2.85 in the outer. The outer band did not have
+time to settle into exponential growth, which its logarithmic residual of 0.25
+confirms independently.
 
-La quatrième grille le confirme de la manière la plus directe : à nt=424 la
-bande externe dispose de 54,6 cellules par longueur d'onde, **plus que la
-bande interne n'en avait à nt=212** où elle rendait déjà 1,0376 avec 39,0, et
-son rapport ne vaut toujours que 0,398 pour un résidu de 0,417. Ce n'est donc
-pas la résolution qui lui manque.
+The fourth grid confirms this in the most direct way: at nt=424 the outer band
+has 54.6 cells per wavelength, **more than the inner band had at nt=212**
+where it already returned 1.0376 with 39.0, and its ratio is still only 0.398
+for a residual of 0.417. It is therefore not resolution that it lacks.
 
-Contrôle de résolution radiale à nt=212 : nr=40 donne 1,1142 dans la bande
-interne contre 1,0376 à nr=64, et 0,6804 contre 0,7022 dans la médiane. La
-direction radiale compte donc au niveau de 7 % dans la bande interne, bien que
-le mode soit axisymétrique à k_r nul : c'est le fond, gradient de Ω et de
-champ, qui demande cette résolution. nr=64 est retenu, nr=40 est insuffisant.
+Radial resolution control at nt=212: nr=40 gives 1.1142 in the inner band
+against 1.0376 at nr=64, and 0.6804 against 0.7022 in the middle. The radial
+direction therefore matters at the 7 % level in the inner band, even though
+the mode is axisymmetric at zero k_r: it is the background, the gradients of
+Ω and of the field, that requires this resolution. nr=64 is retained,
+nr=40 is insufficient.
 
-### Contrôle du coin polaire complet — échec instructif
+### Full polar wedge control — an instructive failure
 
-Le contrôle à `--wedge 1.5708`, c'est-à-dire le coin pôle à pôle avec les
-conditions d'axe, **ne survit pas** sur le domaine radial par défaut : à
-t = 255,7 M l'inversion échoue avec D ≤ 0 dans la cellule (i=5, j=0), soit
-r ≈ 11,4 et θ ≈ 0,007, au ras de l'axe nord. La cause est identifiable : le
-tunnel polaire s'évacue, et avec un bord radial interne à r=10, **hors
-horizon**, il n'a nulle part où se vider. `grmhd_s7_loop` y survit parce que
-son bord interne est à r=1,2, à l'intérieur de l'horizon.
+The control at `--wedge 1.5708`, that is the pole-to-pole wedge with the axis
+conditions, **does not survive** on the default radial domain: at t = 255.7 M
+the inversion fails with D ≤ 0 in cell (i=5, j=0), that is r ~ 11.4 and
+θ ~ 0.007, right next to the north axis. The cause is identifiable: the
+polar funnel drains, and with an inner radial boundary at r=10, **outside the
+horizon**, it has nowhere to empty into. `grmhd_s7_loop` survives there
+because its inner boundary is at r=1.2, inside the horizon.
 
-Le coin θ réduit du montage par défaut n'est donc pas seulement une économie :
-c'est aussi ce qui rend la mesure robuste, puisque le raccord en ρ_FM vide le
-champ bien avant les bords θ et qu'aucun tunnel polaire n'est simulé. Le
-contrôle correct combine les deux domaines, `--wedge 1.5708 --rin 1.2
---rout 44 --nr 96`, et coûte environ deux heures à résolution utile sur ce
-CPU : **il reste à faire**.
+The reduced θ wedge of the default setup is therefore not only an economy:
+it is also what makes the measurement robust, since the ρ_FM joint empties
+the field well before the θ boundaries and no polar funnel is simulated.
+The correct control combines both domains, `--wedge 1.5708 --rin 1.2
+--rout 44 --nr 96`, and costs about two hours at useful resolution on this
+CPU: **it remains to be done.**
 
-### Temps allongé — deux échecs instructifs, une seule cause
+### Extended time — two instructive failures, a single cause
 
-Le run à temps doublé, `--nt 212 --time 600 --seed 1e-8`, devait séparer la
-résolution verticale du temps écoulé en Ω⁻¹ en portant la bande externe de
-2,85 à 5,7 Ω⁻¹. Il **avorte à t = 572,9 M**, à 95 % du parcours, sans rendre
-aucune mesure : `MHD recovery cell 11392 t=572.890213 D <= 0`.
+The doubled-time run, `--nt 212 --time 600 --seed 1e-8`, was meant to separate
+vertical resolution from elapsed time in Ω⁻¹ by taking the outer band
+from 2.85 to 5.7 Ω⁻¹. It **aborts at t = 572.9 M**, at 95 % of the way,
+without returning any measurement:
+`MHD recovery cell 11392 t=572.890213 D <= 0`.
 
-Avec l'indexation `j·nr + i` de `FiniteVolumeMHD`, la cellule 11392 vaut
-i = 0, j = 178 : le **premier anneau radial**, r ≈ 10,125, à θ ≈ 2,05 rad, soit
-0,48 rad sous l'équateur et près du bord θ sud. C'est l'atmosphère ténue du
-bord radial interne, là où le raccord en ρ_FM a déjà annulé le champ, à plus
-de trois unités de masse des anneaux mesurés.
+With the `j nr + i` indexing of `FiniteVolumeMHD`, cell 11392 is i = 0,
+j = 178: the **first radial ring**, r ~ 10.125, at θ ~ 2.05 rad, that is
+0.48 rad below the equator and near the southern θ boundary. This is the
+tenuous atmosphere of the inner radial boundary, where the ρ_FM joint has
+already cancelled the field, more than three mass units from the measured
+rings.
 
-La cause est la même que pour le coin polaire : **le bord radial interne est à
-r = 10, hors horizon et non causalement exclu.** À t = 300 M il tient ; à
-t = 573 M l'atmosphère y a assez dérivé pour que l'inversion échoue. Le contrat
-`RecoveryFailurePolicy::Abort` fait alors tomber tout le run, bandes saines
-comprises. C'est le comportement voulu : la mesure n'est pas sauvée par le
-fait que la défaillance soit loin du cœur.
+The cause is the same as for the polar wedge: **the inner radial boundary is
+at r = 10, outside the horizon and not causally excluded.** At t = 300 M it
+holds; at t = 573 M the atmosphere there has drifted enough for the inversion
+to fail. The `RecoveryFailurePolicy::Abort` contract then brings down the whole
+run, healthy bands included. That is the intended behaviour: the measurement
+is not rescued by the failure being far from the core.
 
-Le remplaçant, `--time 540`, placé sous le temps de défaillance, **termine
-sans avorter en 53,6 min et ne mesure rien.** Les invariants surveillés le
-condamnent, et c'est leur rôle.
+The replacement, `--time 540`, placed below the failure time, **completes
+without aborting in 53.6 min and measures nothing.** The monitored invariants
+condemn it, and that is their role.
 
 | Diagnostic | t = 300 M | t = 540 M |
 |---|---:|---:|
-| planchers au cœur | 0 | 266 660 |
-| réparations au cœur | 0 | 266 652 |
-| plafonds W puis σ | 0 puis 0 | 12 147 puis 741 090 |
-| énergie ajoutée / M₀ | 2,9e−7 | **1,98** |
-| gain maximal, bande interne | 214 | **1,2e7** |
+| floors in the core | 0 | 266,660 |
+| repairs in the core | 0 | 266,652 |
+| W then σ ceilings | 0 then 0 | 12,147 then 741,090 |
+| added energy / M0 | 2.9e-7 | **1.98** |
+| maximum gain, inner band | 214 | **1.2e7** |
 
-Même grille, même domaine, même coin θ, même longueur d'onde ; seules changent
-la durée et la graine, laquelle est 300 fois **plus petite**, donc plus
-linéaire. La théorie linéaire prédit des gains de e^9,43, e^6,79 et e^5,10
-selon la bande ; le run en rend 1,2e7, 3,4e6 et 1,3e6, soit trois à quatre
-ordres de grandeur de trop **dans les trois bandes à la fois**. Ce n'est donc
-pas une saturation locale du mode canal, c'est une contamination globale, et
-à r = 14,875 le rapport δB/δv vaut −33,4 pour −1,08 attendu.
+Same grid, same domain, same θ wedge, same wavelength; only the duration
+and the seed change, and the seed is 300 times **smaller**, hence more linear.
+Linear theory predicts gains of e^9.43, e^6.79 and e^5.10 depending on the
+band; the run returns 1.2e7, 3.4e6 and 1.3e6, that is three to four orders of
+magnitude too much **in all three bands at once**. This is therefore not a
+local saturation of the channel mode, it is a global contamination, and at
+r = 14.875 the dB/dv ratio is -33.4 against -1.08 expected.
 
-La fenêtre d'ajustement étant bornée en gain, chaque anneau la traverse dans
-un intervalle de temps différent, ce qui **date la bascule**. Avec les pentes
-mesurées :
+Since the fit window is bounded in gain, each ring crosses it in a different
+time interval, which **dates the switch**. With the measured slopes:
 
-| Anneau | fenêtre fermée vers | résidu log | état |
+| Ring | window closed around | log residual | state |
 |---|---:|---:|---|
-| r = 13,125 | 163 M | 0,030 | propre, rapport 1,057 |
-| r = 16,125 | 306 M | 0,120 | dégradé |
-| r = 17,875 | 306 M | 0,293 | dégradé |
-| r = 19,125 | 461 M | 0,483 | détruit |
-| r = 20,625 | au-delà | 1,013 | détruit |
+| r = 13.125 | 163 M | 0.030 | clean, ratio 1.057 |
+| r = 16.125 | 306 M | 0.120 | degraded |
+| r = 17.875 | 306 M | 0.293 | degraded |
+| r = 19.125 | 461 M | 0.483 | destroyed |
+| r = 20.625 | beyond | 1.013 | destroyed |
 
-Le dommage est **monotone dans l'instant de fermeture de la fenêtre** :
-l'anneau interne, dont la mesure est finie vers 163 M, reste impeccable. La
-contamination apparaît donc **entre 300 et 460 M**, ce qui est cohérent avec
-l'échec dur à 572,9 M.
+The damage is **monotonic in the window closing time**: the inner ring, whose
+measurement is finished around 163 M, stays impeccable. The contamination
+therefore appears **between 300 and 460 M**, which is consistent with the hard
+failure at 572.9 M.
 
-Un piège à signaler, parce qu'il est tentant. La bande externe passe de 0,398
-à t = 300 M et nt=424 à 0,702 à t = 540 M et nt=212, ce qui ressemble à la
-confirmation cherchée : le temps écoulé l'aiderait plus que la résolution.
-C'est **inutilisable, et pas seulement incertain.** La croissance parasite
-remonte les pentes mesurées vers la prédiction, donc cette amélioration
-apparente est exactement ce qu'une contamination fabriquerait, et la fenêtre
-de cette bande se ferme en pleine zone polluée. Ce chiffre ne figure pas
-comme résultat.
+A trap worth flagging, because it is tempting. The outer band goes from 0.398
+at t = 300 M and nt=424 to 0.702 at t = 540 M and nt=212, which looks like the
+sought confirmation: elapsed time would help it more than resolution. It is
+**unusable, and not merely uncertain.** The spurious growth raises the measured
+slopes towards the prediction, so this apparent improvement is exactly what a
+contamination would manufacture, and the window of that band closes in the
+middle of the polluted zone. This number does not appear as a result.
 
-**Conséquence : la question « résolution ou temps écoulé » n'est pas tranchée
-directement, et ne peut pas l'être sur ce domaine.** Elle ne l'est que par
-les deux arguments indirects déjà établis, l'échec du test d'effondrement à
-résolution égale et le résidu logarithmique externe qui empire avec le
-raffinement. Les deux échecs ont la même racine unique, le bord radial
-interne hors horizon, et le montage par défaut est désormais borné :
-**300 M tenus, dégradation entre 300 et 460 M, échec dur à 573 M.** Toute
-mesure plus longue exige le domaine pénétrant l'horizon.
+**Consequence: the question "resolution or elapsed time" is not settled
+directly, and cannot be settled on this domain.** It is settled only by the
+two indirect arguments already established, the failure of the collapse test
+at equal resolution and the outer logarithmic residual that worsens with
+refinement. Both failures have the same single root, the inner radial boundary
+outside the horizon, and the default setup is now bounded:
+**300 M held, degradation between 300 and 460 M, hard failure at 573 M.** Any
+longer measurement requires the horizon-penetrating domain.
 
-Ce domaine porte sa propre difficulté, qu'il faut énoncer avant de l'employer.
-Le contrôle annoncé ailleurs dans ce document, `--rin 1.2 --rout 44 --nr 96`,
-donne dr = 0,446, soit **plus grossier que le contrôle à `--nr 40` du domaine
-par défaut**, dr = 0,400, que la section sur la résolution radiale déclare
-insuffisant au niveau de 7 % dans la bande interne. Tel quel, ce contrôle
-confondrait donc le changement de domaine avec une sous-résolution radiale
-déjà connue pour compter. Retrouver dr = 0,25 sur [1,2 ; 44] demande nr=172.
+That domain carries its own difficulty, which must be stated before using it.
+The control announced elsewhere in this document, `--rin 1.2 --rout 44
+--nr 96`, gives dr = 0.446, that is **coarser than the `--nr 40` control of
+the default domain**, dr = 0.400, which the section on radial resolution
+declares insufficient at the 7 % level in the inner band. As it stands, this
+control would therefore conflate the change of domain with a radial
+under-resolution already known to matter. Recovering dr = 0.25 on [1.2, 44]
+requires nr=172.
 
-### Contre-tests
+### Horizon-penetrating domain at dr = 0.446 — a measured dead end
 
-| Contre-test | Attendu | Mesuré |
+This control was run despite the warning above, in order to turn it into a
+bound rather than a conjecture:
+
+```
+grmhd_s7_mri_torus --measure --nt 212 --rin 1.2 --rout 44 --nr 96 --time 300 --verbose
+```
+
+Grid 96x212, dr = 0.4458, dtheta = 0.0066, 2,557 s on ten threads. The
+comparison is therefore made at **equal dtheta** with the nt=212 grid of the
+default domain, and not with nt=424.
+
+| band | default [10, 26], dr = 0.25 | horizon [1.2, 44], dr = 0.446 |
+|---|---:|---:|
+| inner r=[13,15] | **1.0376** (8/8) | **0.4088** (5/5) |
+| middle r=[16,18] | **0.7022** (8/8) | **0.5101** (5/5) |
+| outer r=[19,21] | not measurable (4/8) | **0.8747** (4/4) |
+
+**The reading rule fixed before the measurement does not cover this result**,
+and that is recorded here rather than corrected after the fact. It said: inner
+band between 1.04 and 1.12, the domain is exonerated; around 0.8 or 1.4, there
+is a real problem. The result is 0.409, outside both branches and well below
+the problem marker.
+
+The invariants condemn this run before the fits do, which is the intended
+behaviour of the protocol.
+
+| | default nt=424 | horizon dr = 0.446 |
+|---|---:|---:|
+| `rho, W, sigma` | **0, 0, 0** | **20,647,354, 14,220, 11,435** |
+| surface floors | 33,090 | 1,330,451 |
+| atmosphere floors | 214,078 | 30,282,408 |
+| added energy / M0 | 2.85e-7 | **7.06e-5** |
+| max log residual per band | 0.082 / 0.129 / 0.417 | 1.145 / 1.433 / 0.621 |
+
+The Lorentz and magnetisation ceilings **trigger for the first time**: they are
+rigorously zero on the four grids of the default domain. The added energy is
+248 times larger. All three logarithmic residuals exceed the 0.25 guard, so no
+fit is admissible.
+
+The core nevertheless stays clean in both cases, zero floors and zero repairs,
+and the measured bands lie entirely in the core: at the equator, ρ_FM is
+0.97 at r=13 and 0.30 at r=21, for a peak of 0.994, and the core extends from
+r=7.7 to r=23.3. **The degradation of the inner band is therefore not a local
+clipping**; it arrives from inside the domain. The dB/dv ratio says so
+unambiguously: in the inner band it is +1.00, -0.25, +0.16, +1.21 and +1.92
+for an expectation of -1.15, that is **the sign inverted on four rings out of
+five**. On the default domain, the same rings give -0.92 to -1.04 for -1.08 to
+-1.20 expected.
+
+The outer band falls into the trap already defused for the 540 M run: it goes
+from not measurable to 0.875, which looks like the sought confirmation. The
+spurious growth raises the measured slopes towards the prediction, so this
+improvement is exactly what a contamination manufactures, and its residuals of
+0.46 to 0.62 are two to three times the guard. **This number does not appear
+as a result.**
+
+Conclusion. Moving the inner radial boundary from r=10 to r=1.2 did not remove
+the contamination: it introduced a stronger source, the funnel and the
+atmosphere, whose waves reach the inner band in less than 300 M. The run
+however conflates **two changes**, the domain and dr going from 0.25 to 0.446,
+so it can neither exonerate nor condemn the penetrating domain itself. It is
+retained as a measured dead end: **at dr = 0.446, this domain is unusable**,
+and the question is settled only at dr = 0.25, that is nr=172.
+
+### Counter-tests
+
+| Counter-test | Expected | Measured |
 |---|---|---|
-| K/Ω = 2,4, au-delà de la coupure √(2q)Ω ≈ 1,86 Ω | aucune croissance | **gain maximal 1,000** dans les trois bandes |
-| Champ nul, même graine de vitesse | aucune croissance | gain maximal 1,005 |
-| Graine divisée par dix | même taux | 1,0384 contre 1,0376 (interne), 0,7082 contre 0,7022 (médiane) |
+| K/Ω = 2.4, beyond the cutoff √(2q)Ω ~ 1.86 Ω | no growth | **maximum gain 1.000** in all three bands |
+| Zero field, same velocity seed | no growth | maximum gain 1.005 |
+| Seed divided by ten | same rate | 1.0384 against 1.0376 (inner), 0.7082 against 0.7022 (middle) |
 
-La coupure est une prédiction nette de la relation de dispersion, obtenue en
-changeant **seulement** l'intensité du champ : même maillage, même graine, même
-chemin de code. K/Ω réalisé entre 2,42 et 2,45, s_prédit nul partout.
-L'écart de taux avec la graine divisée par dix vaut 7e−4 Ω, pour un seuil fixé
-à 0,02 Ω.
+The cutoff is a sharp prediction of the dispersion relation, obtained by
+changing **only** the field strength: same mesh, same seed, same code path.
+Realised K/Ω between 2.42 and 2.45, s_predicted zero everywhere.
+The rate deviation with the seed divided by ten is 7e-4 Ω, for a threshold
+fixed at 0.02 Ω.
 
-### Invariants et bilans
+### Invariants and budgets
 
-Mesurés sur la branche ensemencée, mêmes masques de région que
-`grmhd_s7_loop`.
+Measured on the seeded branch, same region masks as `grmhd_s7_loop`.
 
-| Grille | résidu de masse / M₀ | résidu d'énergie / M₀ | ∇·B relatif | planchers au cœur | plancher ρ, plafonds W, σ |
+| Grid | mass residual / M0 | energy residual / M0 | relative div B | floors in the core | ρ floor, W, σ ceilings |
 |---|---:|---:|---:|---:|---:|
-| 64×106 | 2,04e−15 | 4,10e−17 | 3,50e−13 | 0 | 0, 0, 0 |
-| 64×212 | −1,32e−15 | −1,40e−16 | 5,12e−13 | 0 | 0, 0, 0 |
-| 64×318 | −2,65e−15 | 1,06e−16 | 7,09e−13 | 0 | 0, 0, 0 |
-| 64×424 | −4,21e−16 | 1,39e−16 | 5,11e−13 | 0 | 0, 0, 0 |
+| 64x106 | 2.04e-15 | 4.10e-17 | 3.50e-13 | 0 | 0, 0, 0 |
+| 64x212 | -1.32e-15 | -1.40e-16 | 5.12e-13 | 0 | 0, 0, 0 |
+| 64x318 | -2.65e-15 | 1.06e-16 | 7.09e-13 | 0 | 0, 0, 0 |
+| 64x424 | -4.21e-16 | 1.39e-16 | 5.11e-13 | 0 | 0, 0, 0 |
 
-Le cœur du tore ne subit **aucune** intervention de plancher sur ces durées, et
-ni le plancher de densité, ni le plafond de facteur de Lorentz, ni celui de
-magnétisation ne se déclenchent nulle part.
+The core of the torus undergoes **no** floor intervention over these durations,
+and neither the density floor, nor the Lorentz factor ceiling, nor the
+magnetisation ceiling triggers anywhere.
 
-Le libellé de la dernière colonne est à lire avec soin, et une version
-antérieure de ce document l'annonçait à tort comme trois plafonds. Dans
-`MHDLimits.cpp`, le compteur `density` est incrémenté par
-`if (f.rho < l.minDensity)` : c'est un **plancher** de densité à 1e−9, donc il
-ne peut se déclencher que dans le quasi-vide. Le compteur `sigma` est bien un
-plafond de magnétisation, σ_max = 100, mais il est **mis en œuvre comme un
-plancher de densité**, en relevant ρ jusqu'à (B²+(B·u)²)/(W²σ_max). Seul
-`lorentz` est un plafond direct, W_max = 50. La distinction compte pour
-interpréter un compteur non nul : un plancher de densité qui se déclenche
-désigne l'atmosphère ténue, pas le tore, dont la densité est sept ordres de
-grandeur au-dessus du plancher.
+The label of the last column must be read with care, and an earlier version of
+this document wrongly announced it as three ceilings. In `MHDLimits.cpp`, the
+`density` counter is incremented by `if (f.rho < l.minDensity)`: it is a
+**floor** on density at 1e-9, so it can only trigger in near-vacuum. The
+`sigma` counter is indeed a magnetisation ceiling, σ_max = 100, but it is
+**implemented as a density floor**, by raising ρ up to
+(B²+(B.u)²)/(W² σ_max). Only `lorentz` is a direct ceiling, W_max = 50.
+The distinction matters when interpreting a non-zero counter: a density floor
+that triggers points at the tenuous atmosphere, not at the torus, whose
+density is seven orders of magnitude above the floor.
 
-Le critère sur ∇·B est **normalisé**, et c'est un changement délibéré par
-rapport à `grmhd_s7_loop`. Le diagnostic de `FiniteVolumeMHD` différencie le
-champ densitisé et divise par le pas de maillage : sa valeur absolue croît
-comme 1/(dr·dθ) à champ fixé. La borne de 1e−10 héritée de la boucle est donc
-dépendante de la résolution et ne peut pas être transportée telle quelle sur un
-maillage plus fin : elle serait franchie à nt=318 pour une raison purement
-arithmétique. La version normalisée divise par max(√γ|B^r|/dr, √γ|B^θ|/dθ) et
-exige moins de 1e−12, ce qui teste bien ce qu'elle prétend tester : que la
-divergence reste à l'arrondi accumulé. Les valeurs absolues correspondantes
-sont 1,94e−11, 3,65e−11, 7,58e−11 et 7,28e−11 ; la quatrième
-ne poursuit pas la croissance des trois premières, ce qui ne change rien à
-l'argument puisque le critère est la version normalisée.
+The div B criterion is **normalised**, and that is a deliberate change with
+respect to `grmhd_s7_loop`. The `FiniteVolumeMHD` diagnostic differences the
+densitised field and divides by the mesh spacing: its absolute value grows as
+1/(dr dtheta) at fixed field. The bound of 1e-10 inherited from the loop is
+therefore resolution-dependent and cannot be carried over as it stands to a
+finer mesh: it would be crossed at nt=318 for a purely arithmetic reason. The
+normalised version divides by max(√(γ)|B^r|/dr, √(γ)|B^θ|/dtheta)
+and requires less than 1e-12, which does test what it claims to test: that the
+divergence stays at accumulated rounding level. The corresponding absolute
+values are 1.94e-11, 3.65e-11, 7.58e-11 and 7.28e-11; the fourth does not
+continue the growth of the first three, which changes nothing in the argument
+since the criterion is the normalised version.
 
 ### Verdict
 
-Le seuil avait été fixé **avant mesure** à 0,15 sur la médiane de la bande
-r = 16 à 18 à la grille la plus fine, avec un budget d'erreur annoncé de
-l'ordre de v_φ² et de 1/kH.
+The threshold had been fixed **before measurement** at 0.15 on the median of
+the r = 16 to 18 band at the finest grid, with an announced error budget of
+order v_φ² and 1/kH.
 
-* **Bande déclarée, r = 16 à 18, nt=424 : écart 0,1081 pour une tolérance de
-  0,15. Le seuil est tenu.** Ni le seuil ni la bande n'ont été déplacés :
-  c'est la grille qui a été affinée d'un cran, de 48,2 à 64,2 cellules par
-  longueur d'onde, après l'écart de 0,1527 constaté à nt=318.
-* **Cette quatrième grille était annoncée avant d'être calculée.** La version
-  précédente de ce document, au commit `ed9239c`, la nommait déjà dans ses
-  limites restantes : « Une grille à nt=424 coûterait environ deux heures sur
-  ce CPU et n'a pas été faite. » Elle n'a donc pas été choisie après coup pour
-  franchir la ligne, et le point est vérifiable dans l'historique git. Il
-  importe, parce que la suite des rapports est monotone croissante vers 1 :
-  raffiner améliore mécaniquement le chiffre, et sans cet engagement préalable
-  le franchissement ne vaudrait rien.
-* **La limite extrapolée tient le seuil elle aussi**, à 0,062 pour l'ordre
-  observé de 2,36. C'est une confirmation, pas une mesure, et le verdict ne
-  s'y appuie pas.
-* **Mais `grmhd_s7_mri_torus --measure` rend toujours `fail` à nt=424**, sur
-  une garde différente et elle aussi pré-déclarée : le résidu logarithmique
-  maximal doit rester sous 0,25 dans chaque bande mesurée, et la bande externe
-  donne 0,4166. Cette garde ne porte pas sur l'accord des taux mais sur la
-  qualité des ajustements. Elle n'est pas déplacée non plus, et sa portée sur
-  les trois bandes n'est pas restreinte après coup à la seule bande déclarée.
-  À nt=318 cette même garde passait de justesse, à 0,2489 pour 0,25.
-* **Bande interne, r = 13 à 15 : 1,0376 puis 1,0525 puis 1,0594** à 39, 58 et
-  78 cellules par longueur d'onde. **Correction par rapport à la version
-  précédente de ce document**, qui la déclarait « convergée en résolution » :
-  elle dérive encore, de +0,7 % au dernier raffinement après +1,5 % au
-  précédent. L'écart à retenir est donc **5,9 % à la grille la plus fine**, et
-  non 5,3 %, et le mot « convergée » est retiré. Les ajustements y restent des
-  exponentielles propres, résidu 0,033 à 0,082, et le temps écoulé y vaut
-  5,4 Ω⁻¹. Cette bande satisfait la tolérance de 0,15 avec de la marge.
+* **Declared band, r = 16 to 18, nt=424: deviation 0.1081 for a tolerance of
+  0.15. The threshold is met.** Neither the threshold nor the band was moved:
+  it is the grid that was refined by one notch, from 48.2 to 64.2 cells per
+  wavelength, after the deviation of 0.1527 found at nt=318.
+* **This fourth grid was announced before it was computed.** The previous
+  version of this document, at commit `ed9239c`, already named it in its
+  remaining limits: "A grid at nt=424 would cost about two hours on this CPU
+  and has not been done." It was therefore not chosen after the fact in order
+  to cross the line, and the point is verifiable in the git history. It
+  matters, because the sequence of ratios is monotonically increasing towards
+  1: refining mechanically improves the number, and without that prior
+  commitment the crossing would be worth nothing.
+* **The extrapolated limit also meets the threshold**, at 0.062 for the
+  observed order of 2.36. That is a confirmation, not a measurement, and the
+  verdict does not rest on it.
+* **But `grmhd_s7_mri_torus --measure` still returns `fail` at nt=424**, on a
+  different and also pre-declared guard: the maximum logarithmic residual must
+  stay under 0.25 in every measured band, and the outer band gives 0.4166.
+  This guard does not concern the agreement of the rates but the quality of
+  the fits. It is not moved either, and its scope over the three bands is not
+  restricted after the fact to the declared band alone. At nt=318 that same
+  guard passed by a hair, at 0.2489 for 0.25.
+* **Inner band, r = 13 to 15: 1.0376 then 1.0525 then 1.0594** at 39, 58 and
+  78 cells per wavelength. **Correction with respect to the previous version
+  of this document**, which declared it "converged in resolution": it is still
+  drifting, by +0.7 % at the last refinement after +1.5 % at the previous one.
+  The deviation to quote is therefore **5.9 % at the finest grid**, and not
+  5.3 %, and the word "converged" is withdrawn. The fits there remain clean
+  exponentials, residual 0.033 to 0.082, and the elapsed time there is
+  5.4 Ω⁻¹. This band satisfies the 0.15 tolerance with margin.
 
-Le taux mesuré **excède** la prédiction newtonienne locale de 5,9 % dans la
-bande interne et lui est **inférieur** de 10,8 % dans la médiane. Les deux
-écarts sont bornés en module par les deux approximations assumées de la
-référence — dynamique locale non relativiste, d'ordre v_φ², et localité WKB,
-d'ordre 1/kH, soit 6,4 % et 9,1 % à l'intérieur, 4,8 % et 6,8 % au milieu —
-mais **ils sont de signes opposés**, et ce budget ne prédit aucun signe. Il
-borne l'écart, il ne l'explique pas. La dérive résiduelle en résolution des
-deux bandes, de signes opposés elle aussi, interdit d'attribuer la différence
-à la seule physique.
+The measured rate **exceeds** the local Newtonian prediction by 5.9 % in the
+inner band and is **below** it by 10.8 % in the middle one. Both deviations are
+bounded in modulus by the two assumed approximations of the reference —
+non-relativistic local dynamics, of order v_φ², and WKB locality, of order
+1/kH, that is 6.4 % and 9.1 % in the inner band, 4.8 % and 6.8 % in the middle
+one — but **they have opposite signs**, and this budget predicts no sign. It
+bounds the deviation, it does not explain it. The residual resolution drift of
+the two bands, also of opposite signs, forbids attributing the difference to
+physics alone.
 
-Donc : **le seuil pré-déclaré de 0,15 sur la bande pré-déclarée est tenu à la
-quatrième grille, à 0,1081, mais la cible `grmhd_s7_mri_torus --measure` rend
-`fail` sur la garde de résidu de la bande externe.** S7 n'est pas déclaré
-validé. L'obstacle a changé de nature : ce n'est plus l'accord des taux dans
-la bande déclarée, c'est le fait que la bande externe ne soit pas, à 300 M, en
-croissance exponentielle — ce qui demande du temps d'évolution et non du
-maillage, et ce que le run à temps doublé devait établir avant d'avorter.
+Therefore: **the pre-declared threshold of 0.15 on the pre-declared band is
+met at the fourth grid, at 0.1081, but the `grmhd_s7_mri_torus --measure`
+target returns `fail` on the residual guard of the outer band.** S7 is not
+declared validated. The obstacle has changed in nature: it is no longer the
+agreement of the rates in the declared band, it is the fact that the outer
+band is not, at 300 M, in exponential growth — which requires evolution time
+and not mesh, and which the doubled-time run was meant to establish before it
+aborted.
 
-### Limites restantes de cette mesure
+### Remaining limits of this measurement
 
-* La bande médiane n'est pas convergée à 64,2 cellules par longueur d'onde
-  verticale : 0,8919 à nt=424 après 0,8473 à nt=318, la montée se poursuit.
-  Tester l'extrapolation à 0,938 demande une cinquième grille, nt=530, soit
-  environ trois heures sur ce CPU. Elle n'a pas été faite.
-* La bande externe demande davantage de temps, pas de résolution : elle dispose
-  à nt=424 de 54,6 cellules par longueur d'onde, plus que la bande interne à
-  nt=212, et reste à 0,398 avec un résidu de 0,417. À 2,85 Ω⁻¹ la série n'est
-  pas exponentielle, et c'est cette bande qui fait échouer la cible.
-* Le test direct du temps écoulé est **impossible sur le domaine par
-  défaut**. `--time 600` avorte à t = 572,9 M sur le bord radial interne ;
-  `--time 540` termine mais quitte le régime linéaire, avec 266 660
-  planchers au cœur contre zéro à 300 M. Le montage tient 300 M et se
-  dégrade entre 300 et 460 M. Le test exige le domaine pénétrant l'horizon,
-  où nr=172 est nécessaire pour ne pas dégrader dr au passage, et dont le
-  coût réel reste à mesurer.
-* La référence analytique est **newtonienne locale** avec la loi de rotation
-  relativiste. La relation de dispersion relativiste complète dans le repère
-  comobile n'est pas dérivée ici, et les écarts de +5,9 % et −10,8 % ne sont donc
-  pas décomposés entre leurs causes, seulement bornés en module par elles.
-  Leurs signes opposés restent inexpliqués.
-* Le domaine par défaut est un morceau méridien : bord radial interne à r=10,
-  donc **hors horizon et non causalement exclu**, et bords θ à ±0,7 rad où le
-  champ est nul par le raccord en ρ_FM. La différence appariée annule le fond,
-  réajustement et transitoires de bord compris, au premier ordre en la graine,
-  mais pas au-delà.
-* β descend à 56 dans la bande interne : l'équilibre initial est perturbé de
-  l'ordre de 2 %, et c'est précisément ce que les runs appariés neutralisent.
-* Rien de tout ceci ne concerne la phase non linéaire. La saturation du mode
-  canal et la turbulence entretenue restent **interdites en 2D par le théorème
-  de Cowling** et exigent le 3D.
+* The middle band is not converged at 64.2 cells per vertical wavelength:
+  0.8919 at nt=424 after 0.8473 at nt=318, the rise continues. Testing the
+  extrapolation to 0.938 requires a fifth grid, nt=530, that is about three
+  hours on this CPU. It has not been done.
+* The outer band needs more time, not resolution: at nt=424 it has 54.6 cells
+  per wavelength, more than the inner band at nt=212, and stays at 0.398 with
+  a residual of 0.417. At 2.85 Ω⁻¹ the series is not exponential, and it
+  is this band that makes the target fail.
+* The direct test of elapsed time is **impossible on the default domain**.
+  `--time 600` aborts at t = 572.9 M on the inner radial boundary;
+  `--time 540` completes but leaves the linear regime, with 266,660 floors in
+  the core against zero at 300 M. The setup holds 300 M and degrades between
+  300 and 460 M. The test requires the horizon-penetrating domain, where
+  nr=172 is necessary so as not to degrade dr in the process, and whose real
+  cost remains to be measured.
+* The analytic reference is **local Newtonian** with the relativistic rotation
+  law. The full relativistic dispersion relation in the comoving frame is not
+  derived here, and the deviations of +5.9 % and -10.8 % are therefore not
+  decomposed between their causes, only bounded in modulus by them. Their
+  opposite signs remain unexplained.
+* The default domain is a meridional patch: inner radial boundary at r=10,
+  hence **outside the horizon and not causally excluded**, and θ
+  boundaries at ±0.7 rad where the field is zero through the ρ_FM joint.
+  The paired difference cancels the background, readjustment and boundary
+  transients included, at first order in the seed, but not beyond.
+* β goes down to 56 in the inner band: the initial equilibrium is perturbed
+  at the level of 2 %, and that is precisely what the paired runs neutralise.
+* None of this concerns the non-linear phase. The saturation of the channel
+  mode and sustained turbulence remain **forbidden in 2D by Cowling's
+  theorem** and require 3D.

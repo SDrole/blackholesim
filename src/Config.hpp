@@ -3,13 +3,13 @@
 
 namespace bhsim {
 
-// Constante pi portable (M_PI n'est pas garanti par la norme).
+// Portable pi constant (M_PI is not guaranteed by the standard).
 inline constexpr double kPi = 3.14159265358979323846;
 
 // -----------------------------------------------------------------------------
-// Paramètres de la simulation.
-// Unités géométrisées G = c = 1 ; la masse fixe l'échelle (M = 1 par défaut).
-// Le spin est donné en unités de M : spin = a/M ∈ [0, 1) (a = moment cinétique).
+// Parameters of the simulation.
+// Geometrised units G = c = 1; the mass sets the scale (M = 1 by default).
+// The spin is given in units of M: spin = a/M ∈ [0, 1) (a = angular momentum).
 // -----------------------------------------------------------------------------
 struct Config {
     // --- Image ---
@@ -20,123 +20,125 @@ struct Config {
 
     // --- Trou noir (Kerr) ---
     double M    = 1.0;          // masse
-    double spin = 0.9;          // a/M  (0 = Schwarzschild, ->1 = extrémal)
+    double spin = 0.9;          // a/M  (0 = Schwarzschild, ->1 = extremal)
 
-    // --- Caméra (observateur lointain, plan image en paramètres d'impact) ---
+    // --- Camera (distant observer, image plane in impact parameters) ---
     double cameraDistance    = 1000.0;  // r_obs (grand : relations de Bardeen exactes)
-    double cameraInclination = 12.0;    // angle (deg) au-dessus du plan équatorial
+    double cameraInclination = 12.0;    // angle (deg) above the equatorial plane
     double imageHalfWidth    = 26.0;    // demi-largeur du plan image (en M)
 
-    // --- Disque d'accrétion de Novikov-Thorne (plan équatorial, du ISCO au bord) ---
+    // --- Novikov-Thorne accretion disc (equatorial plane, from ISCO to edge) ---
     bool   diskEnabled    = true;
     double diskOuter      = 22.0;       // bord externe (en M) ; bord interne = ISCO
-    double diskTempScaleK = 7000.0;     // température (K) au pic du profil
-    double dopplerExponent = 4.0;       // amplification relativiste (g^4 bolométrique)
+    double diskTempScaleK = 7000.0;     // temperature (K) at the peak of the profile
+    double dopplerExponent = 4.0;       // relativistic amplification (bolometric g^4)
 
-    // --- Exposition / opacité volumétrique (contraste du plasma) ----------------
-    // Le flanc gauche (blueshifté, beaming g^4) sature en blanc pur si le volume
-    // reste optiquement mince. Augmenter diskOpacity rend la face avant optiquement
-    // épaisse : l'émission sature à la fonction source et les filaments de
-    // turbulence redeviennent discernables dans la zone ultra-lumineuse.
+    // --- Exposure / volumetric opacity (plasma contrast) -----------------------
+    // The left flank (blueshifted, g^4 beaming) saturates to pure white if the
+    // volume stays optically thin. Raising diskOpacity makes the front face
+    // optically thick: the emission saturates at the source function and the
+    // turbulence filaments become discernible again in the ultra-bright zone.
     double diskExposure = 0.8;          // multiplicateur d'exposition du disque (GPU)
-    double diskOpacity  = 1.2;          // χ = diskOpacity · densité (1 = ancien rendu mince)
-    double diskScaleHeightRatio = 0.025; // H(r)/r : demi-épaisseur géométrique du tore
+    double diskOpacity  = 1.2;          // χ = diskOpacity · density (1 = former thin render)
+    double diskScaleHeightRatio = 0.025; // H(r)/r: geometric half-thickness of the torus
 
-    // --- Opacité chromatique (auto-absorption synchrotron, GPU) -----------------
-    // Un plasma synchrotron thermique n'absorbe pas la lumière de façon grise :
-    // l'auto-absorption dépend de la fréquence (plus forte vers le bleu en
-    // régime optiquement épais). Approximation simplifiée à un seul indice
-    // spectral : χ_λ = χ0 · (λref/λ)^diskOpacitySpectralIndex, λref = 546 nm
-    // (vert). 0 = opacité grise (comportement précédent) ; la transmittance
-    // devient un vecteur RGB, pas un scalaire (vrai transfert radiatif multi-bande).
+    // --- Chromatic opacity (synchrotron self-absorption, GPU) ------------------
+    // A thermal synchrotron plasma does not absorb light in a grey way:
+    // self-absorption depends on frequency (stronger towards the blue in the
+    // optically thick regime). Simplified approximation with a single spectral
+    // index: χ_λ = χ0 · (λref/λ)^diskOpacitySpectralIndex, λref = 546 nm
+    // (green). 0 = grey opacity (previous behaviour); the transmittance
+    // becomes an RGB vector, not a scalar (true multi-band radiative transfer).
     double diskOpacitySpectralIndex = 2.0;
 
-    // --- Turbulence MHD anisotrope (cisaillement képlérien, GPU) ----------------
-    // Un filament de plasma gelé dans le champ magnétique (théorème d'Alfvén) est
-    // étiré par le cisaillement képlérien différentiel S(r) = (3/2)Ω(r) : le
-    // tenseur gradient de déformation d'un cisaillement simple donne un rapport
-    // d'aspect √(1+(Sτ)²) entre l'axe long (le long de l'écoulement, ê_φ) et
-    // l'axe court (ê_r) après un temps τ — c'est cette loi physique, pas un
-    // facteur ad hoc, qui pilote l'élongation azimutale des filaments. La
-    // cohérence transverse est étiquetée par un label de flux poloïdal
-    // ψ(r) ∝ r^diskFluxPower (forme standard d'un champ faible threading un
-    // tore d'accrétion, cf. tores de Fishbone-Moncrief / De Villiers-Hawley).
-    double diskShearWindup = 4.0;       // "âge" de cisaillement pré-existant (tours orbitaux au pic)
-    double diskShearGain   = 1.0;       // intensité du couplage cisaillement -> anisotropie
-    double diskFluxPower   = 0.75;      // exposant du label de flux poloïdal ψ(r) ∝ r^diskFluxPower
+    // --- Anisotropic MHD turbulence (Keplerian shear, GPU) ---------------------
+    // A plasma filament frozen into the magnetic field (Alfven's theorem) is
+    // stretched by the differential Keplerian shear S(r) = (3/2)Ω(r): the
+    // deformation gradient tensor of a simple shear gives an aspect ratio
+    // √(1+(Sτ)²) between the long axis (along the flow, ê_φ) and the short
+    // axis (ê_r) after a time τ - it is this physical law, not an ad hoc
+    // factor, that drives the azimuthal elongation of the filaments. The
+    // transverse coherence is labelled by a poloidal flux label
+    // ψ(r) ∝ r^diskFluxPower (the standard form of a weak field threading an
+    // accretion torus, see the Fishbone-Moncrief / De Villiers-Hawley tori).
+    double diskShearWindup = 4.0;       // pre-existing shear "age" (orbital turns at the peak)
+    double diskShearGain   = 1.0;       // strength of the shear -> anisotropy coupling
+    double diskFluxPower   = 0.75;      // exponent of the poloidal flux label ψ(r) ∝ r^diskFluxPower
 
-    // --- Texture de plasma du disque (bruit de Perlin 3D relativiste) -----------
-    // Le disque homogène est modulé par une turbulence fractale (fBm) couplée au
-    // rayon r et à l'angle φ, co-tournée à la vitesse képlérienne relativiste
-    // Ω(r) = √M/(r^{3/2}+a√M) en fonction du temps t : filaments, bras spiraux.
+    // --- Plasma texture of the disc (relativistic 3D Perlin noise) -------------
+    // The homogeneous disc is modulated by a fractal turbulence (fBm) coupled
+    // to the radius r and the angle φ, co-rotated at the relativistic
+    // Keplerian speed Ω(r) = √M/(r^{3/2}+a√M) as a function of time t:
+    // filaments, spiral arms.
     double diskNoiseStrength = 0.85;    // amplitude de modulation (0 = disque lisse)
-    double diskNoiseFreq     = 0.55;    // fréquence spatiale de base du bruit (1/M)
-    int    diskNoiseOctaves  = 5;       // octaves de fBm (détail des filaments)
-    double diskNoiseLacunarity = 2.15;  // facteur de fréquence entre octaves
-    double diskNoiseGain     = 0.55;    // décroissance d'amplitude entre octaves
-    int    diskSpiralArms    = 2;       // nombre de bras spiraux (0 = aucun)
+    double diskNoiseFreq     = 0.55;    // base spatial frequency of the noise (1/M)
+    int    diskNoiseOctaves  = 5;       // fBm octaves (detail of the filaments)
+    double diskNoiseLacunarity = 2.15;  // frequency factor between octaves
+    double diskNoiseGain     = 0.55;    // amplitude decay between octaves
+    int    diskSpiralArms    = 2;       // number of spiral arms (0 = none)
     double diskSpiralPitch   = 2.6;     // serrage logarithmique des bras
     double diskSpiralStrength = 0.45;   // contraste des bras spiraux
-    // Évolution temporelle du champ de bruit (en plus de la co-rotation rigide) :
-    // décale la phase fractale au fil des frames pour une turbulence « vivante »
-    // (filaments qui se forment et se dissipent), pas seulement tournante.
-    double diskNoiseEvolution = 0.015;  // vitesse d'évolution du bruit (par unité de temps M)
+    // Time evolution of the noise field (on top of the rigid co-rotation):
+    // shifts the fractal phase from frame to frame for a "living" turbulence
+    // (filaments that form and dissipate), not merely a rotating one.
+    double diskNoiseEvolution = 0.015;  // evolution speed of the noise (per unit of time M)
 
-    // --- Réponse instrumentale (fonction d'étalement de point / PSF) -----------
-    // Aucun système optique réel n'a une PSF delta de Dirac : la diffraction sur
-    // une ouverture finie et la diffusion étalent toujours un peu un point source
-    // (c'est pourquoi une vraie photo d'étoile, ou une image EHT/NASA, montre un
-    // halo autour des zones très brillantes). On convolue l'image HDR linéaire
-    // par un noyau gaussien AVANT tout tone-mapping, et le mélange est pondéré
-    // (poids < 1) donc l'énergie totale est conservée — pas un ajout de lumière
-    // arbitraire façon post-traitement « cinéma ».
+    // --- Instrumental response (point spread function / PSF) -------------------
+    // No real optical system has a Dirac delta PSF: diffraction on a finite
+    // aperture and scattering always spread a point source a little (that is
+    // why a real photograph of a star, or an EHT/NASA image, shows a halo
+    // around very bright zones). We convolve the linear HDR image with a
+    // Gaussian kernel BEFORE any tone mapping, and the blend is weighted
+    // (weight < 1) so the total energy is conserved - not an arbitrary
+    // addition of light in the "cinema" post-processing style.
     bool   glowEnabled    = true;
-    double glowRadiusFrac = 0.006;  // écart-type du noyau, en fraction de la largeur image
-    double glowStrength   = 0.12;   // poids du halo dans le mélange (0 = désactivé, 1 = tout flou)
+    double glowRadiusFrac = 0.006;  // standard deviation of the kernel, as a fraction of the image width
+    double glowStrength   = 0.12;   // weight of the halo in the blend (0 = disabled, 1 = all blur)
 
-    // --- Ciel étoilé d'arrière-plan --------------------------------------------
-    // Si starTexturePath pointe vers un BMP 24 bits équirectangulaire, il est
-    // échantillonné comme sphère céleste (lentillée gravitationnellement). Sinon,
-    // un générateur procédural en loi de puissance (types spectraux O..M) le remplace.
-    std::string starTexturePath = "";   // "" = étoiles procédurales (loi de puissance)
-    double starDensity   = 0.10;        // probabilité d'étoile par cellule du ciel
-    double starBrightness = 1.0;        // gain global du champ d'étoiles
+    // --- Background star field -------------------------------------------------
+    // If starTexturePath points to an equirectangular 24-bit BMP, it is sampled
+    // as the celestial sphere (gravitationally lensed). Otherwise a procedural
+    // power-law generator (spectral types O..M) replaces it.
+    std::string starTexturePath = "";   // "" = procedural stars (power law)
+    double starDensity   = 0.10;        // probability of a star per sky cell
+    double starBrightness = 1.0;        // global gain of the star field
 
-    // --- Animation (séquence vidéo image par image) ----------------------------
+    // --- Animation (frame-by-frame video sequence) -----------------------------
     double time         = 0.0;          // phase temporelle (rotation du disque), en M
-    double cameraAzimuth = 0.0;         // azimut de la caméra sur son orbite ZAMO (rad)
-    bool   animate      = false;        // mode animation (généré via la CLI)
-    int    animFrames   = 120;          // nombre d'images de la séquence
-    double animCameraOrbitDeg = 24.0;   // amplitude du déplacement azimutal sur la séquence
-    double animDiskTurns = 1.0;         // tours képlériens du disque (au rayon de pic) sur la séquence
+    double cameraAzimuth = 0.0;         // azimuth of the camera on its ZAMO orbit (rad)
+    bool   animate      = false;        // animation mode (driven from the CLI)
+    int    animFrames   = 120;          // number of images in the sequence
+    double animCameraOrbitDeg = 24.0;   // amplitude of the azimuthal motion over the sequence
+    double animDiskTurns = 1.0;         // Keplerian turns of the disc (at the peak radius) over the sequence
 
-    // --- Intégration géodésique (RKF45 adaptatif, hamiltonien canonique) ---
-    double tolerance    = 1e-10;  // tolérances atol = rtol du contrôleur de pas (Carter < 1e-6 partout)
+    // --- Geodesic integration (adaptive RKF45, canonical Hamiltonian) ---
+    double tolerance    = 1e-10;  // tolerances atol = rtol of the step controller (Carter < 1e-6 everywhere)
     double stepInitial  = 1.0;
-    double stepMax      = 50.0;   // plafond du pas (le pas est aussi borné à ~0.3(r-r+))
+    double stepMax      = 50.0;   // ceiling on the step (the step is also bounded by ~0.3(r-r+))
     double stepMin      = 1e-6;
     int    maxSteps     = 200000;
-    double horizonMargin = 1e-3;  // arrêt à r+ * (1 + marge)  (évite Δ -> 0)
+    double horizonMargin = 1e-3;  // stop at r+ * (1 + margin)  (avoids Δ -> 0)
 
-    // --- Anneaux de photons d'ordre élevé n>=2,3 (GPU) --------------------------
-    // Un rayon d'impact quasi critique fait plusieurs tours autour de la sphère
-    // de photons avant de s'échapper ou de tomber : il lui faut (1) un budget de
-    // pas nettement plus grand que la normale (sinon terminaison prématurée —
-    // le rayon est classé "fond noir" à tort au lieu d'être résolu), (2) un pas
-    // d'intégration raffiné dans TOUT le corridor de la sphère de photons (pas
-    // seulement dans le plan du disque) pour bien résoudre l'enroulement Δφ, et
-    // (3) un sur-échantillonnage adapté : les sous-anneaux occupent une bande de
-    // paramètre d'impact exponentiellement fine (facteur ~e^{-2π} par tour
-    // supplémentaire, cf. Gralla & Lupsasca 2020), qu'une grille SxS régulière
-    // rate presque toujours — on détecte les pixels à cheval sur une frontière
-    // (fond/horizon/disque) et on les sur-échantillonne spécifiquement.
-    int    gpuMaxSteps        = 1500000; // budget de pas dédié au rendu GPU (RKF45 adaptatif)
-    double photonRingRadius   = 6.0;     // rayon (M) du corridor raffiné ; couvre r_ph pour a/M∈[0,1)
-    double photonRingStep     = 0.005;   // pas max imposé dans ce corridor
-    int    ringSupersample    = 8;       // sur-échantillonnage additionnel (ES×ES) sur les pixels de bord
+    // --- High-order photon rings n>=2,3 (GPU) ----------------------------------
+    // A near-critical impact ray makes several turns around the photon sphere
+    // before escaping or falling in: it needs (1) a step budget markedly
+    // larger than normal (otherwise premature termination - the ray is wrongly
+    // classified as "black background" instead of being resolved), (2) a
+    // refined integration step throughout the WHOLE corridor of the photon
+    // sphere (not only in the plane of the disc) in order to resolve the
+    // winding Δφ properly, and (3) a suitable supersampling: the subrings
+    // occupy an exponentially thin band of impact parameter (a factor
+    // ~e^{-2π} per additional turn, see Gralla & Lupsasca 2020), which a
+    // regular SxS grid almost always misses - we detect the pixels straddling
+    // a boundary (background/horizon/disc) and supersample those specifically.
+    int    gpuMaxSteps        = 1500000; // step budget dedicated to the GPU render (adaptive RKF45)
+    double photonRingRadius   = 6.0;     // radius (M) of the refined corridor; covers r_ph for a/M∈[0,1)
+    double photonRingStep     = 0.005;   // maximum step imposed inside this corridor
+    int    ringSupersample    = 8;       // additional supersampling (ES×ES) on the edge pixels
 
-    // --- Vérification de la constante de Carter ---
-    double carterTolerance = 1e-6;  // dérive max admissible de K le long du rayon
+    // --- Check of the Carter constant ---
+    double carterTolerance = 1e-6;  // maximum admissible drift of K along the ray
+
 
     // --- Sortie ---
     std::string outputDir = "output";

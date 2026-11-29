@@ -8,13 +8,13 @@
 namespace grmhd {
 
 bool KerrSchild::parametersValid() const {
-    // DOMAINE DE KERR ADMIS : M > 0 et |a| <= M.
-    //  * M <= 0 n'est pas un trou noir.
-    //  * |a| > M est une SINGULARITÉ NUE : plus d'horizon, M² - a² < 0. Le
-    //    clamp `d > 0 ? d : 0` transformait silencieusement ce cas en cas
-    //    extrémal, c'est-à-dire retournait un horizon qui n'existe pas.
-    //  * |a| = M (extrémal) est ADMIS et non dégénéré ici : d = 0 exactement,
-    //    r+ = r- = M. C'est une limite physique légitime, on ne la rejette pas.
+    // ADMISSIBLE KERR DOMAIN: M > 0 and |a| <= M.
+    //  * M <= 0 is not a black hole.
+    //  * |a| > M is a NAKED SINGULARITY: no horizon any more, M² - a² < 0.
+    //    The clamp `d > 0 ? d : 0` silently turned that case into the
+    //    extremal case, that is, returned a horizon that does not exist.
+    //  * |a| = M (extremal) is ADMITTED and not degenerate here: d = 0
+    //    exactly, r+ = r- = M. A legitimate physical limit, not rejected.
     if (!std::isfinite(M_) || !std::isfinite(a_)) return false;
     if (!(M_ > 0.0)) return false;
     return std::fabs(a_) <= M_;
@@ -23,9 +23,9 @@ bool KerrSchild::parametersValid() const {
 bool KerrSchild::horizons(double& rPlus, double& rMinus) const {
     if (!parametersValid()) { rPlus = rMinus = 0.0; return false; }
     const double d = M_ * M_ - a_ * a_;
-    // d >= 0 est ici GARANTI par parametersValid() : le max(...,0) ne corrige
-    // plus une entrée invalide, il n'absorbe qu'un -0.0 d'arrondi au cas
-    // extrémal exact.
+    // d >= 0 is GUARANTEED here by parametersValid(): the max(...,0) no longer
+    // corrects an invalid input, it only absorbs a rounding -0.0 at the exact
+    // extremal case.
     const double s = std::sqrt(std::max(d, 0.0));
     rPlus  = M_ + s;
     rMinus = M_ - s;
@@ -44,9 +44,9 @@ double KerrSchild::horizonInner() const {
 
 void KerrSchild::metricCovariant(double r, double theta, double g[4][4]) const {
     const double ct = std::cos(theta);
-    // Plancher sur sinθ : l'axe polaire est une singularité de COORDONNÉES
-    // (pas physique). Les codes GRMHD décalent leur grille pour ne jamais
-    // évaluer exactement sur l'axe ; ce plancher est une sécurité.
+    // Floor on sinθ: the polar axis is a COORDINATE singularity (not a
+    // physical one). GRMHD codes offset their grid so as never to evaluate
+    // exactly on the axis; this floor is a safety net.
     const double st = std::max(std::fabs(std::sin(theta)), 1e-14);
     metricFromTrig<double>(r, st, ct, M_, a_, g);
 }
@@ -73,11 +73,11 @@ void KerrSchild::metricDerivatives(double r, double theta, double dg[4][4][4]) c
             for (int j = 0; j < 4; ++j)
                 dg[l][i][j] = 0.0;
 
-    // Stationnaire (∂_t = 0) et axisymétrique (∂_φ = 0) : rien à calculer
-    // pour λ = 0 et λ = 3. C'est aussi un invariant vérifiable du modèle.
+    // Stationary (∂_t = 0) and axisymmetric (∂_φ = 0): nothing to compute
+    // for λ = 0 and λ = 3. This is also a checkable invariant of the model.
 
-    // Pas de différentiation : proportionnel à l'échelle locale, borné en
-    // bas. Différences centrées d'ordre 2 => erreur O(h²) ~ 1e-11 relatif.
+    // Differentiation step: proportional to the local scale, bounded from
+    // below. Order-2 central differences => error O(h²) ~ 1e-11 relative.
     const double hr = 1e-6 * std::max(std::fabs(r), 1.0);
     const double ht = 1e-6;
 
@@ -99,11 +99,11 @@ void KerrSchild::metricDerivatives(double r, double theta, double dg[4][4][4]) c
 bool KerrSchild::christoffel(double r, double theta, double Gamma[4][4][4]) const {
     Metric4 m;
     if (!metricAt(r, theta, m)) {
-        // Γ = 0 est REMPLI puis SIGNALÉ. Le remplissage évite de laisser au
-        // sortant des octets non initialisés ; le `false` est le vrai contrat.
-        // Ne pas le signaler serait dangereux en S4 : Γ alimentera les termes
-        // source GRHD, et Γ = 0 (espace plat) produirait une évolution
-        // plausible mais fausse, sans aucun symptôme.
+        // Γ = 0 is FILLED then REPORTED. The filling avoids leaving
+        // uninitialised bytes on exit; the `false` is the real contract.
+        // Not reporting it would be dangerous at S4: Γ will feed the GRHD
+        // source terms, and Γ = 0 (flat space) would produce a plausible but
+        // wrong evolution, with no symptom at all.
         for (int l = 0; l < 4; ++l)
             for (int i = 0; i < 4; ++i)
                 for (int j = 0; j < 4; ++j)
@@ -117,7 +117,7 @@ bool KerrSchild::christoffel(double r, double theta, double Gamma[4][4][4]) cons
     // Γ^λ_μν = ½ g^λσ (∂_μ g_σν + ∂_ν g_σμ - ∂_σ g_μν)
     for (int l = 0; l < 4; ++l) {
         for (int mu = 0; mu < 4; ++mu) {
-            for (int nu = mu; nu < 4; ++nu) {   // symétrique en (μ,ν)
+            for (int nu = mu; nu < 4; ++nu) {   // symmetric in (μ,ν)
                 double sum = 0.0;
                 for (int s = 0; s < 4; ++s) {
                     sum += m.ginv[l][s] * (dg[mu][s][nu] + dg[nu][s][mu] - dg[s][mu][nu]);

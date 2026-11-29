@@ -16,7 +16,7 @@ using namespace bhsim;
 
 namespace {
 
-// Dispatch du rendu : GPU (CUDA) si disponible à la compilation, sinon CPU.
+// Rendering dispatch: GPU (CUDA) if available at build time, otherwise CPU.
 RenderResult renderDispatch(const Renderer& renderer) {
 #ifdef BHSIM_CUDA
     return renderer.renderGPU();
@@ -25,7 +25,7 @@ RenderResult renderDispatch(const Renderer& renderer) {
 #endif
 }
 
-// Rayon du pic du flux de Page-Thorne (référence pour la vitesse de rotation).
+// Radius of the Page-Thorne flux peak (reference for the rotation speed).
 double diskPeakRadius(const Kerr& bh, const Config& cfg) {
     const double rin = bh.iscoPrograde();
     double best = rin * 1.5, fmax = -1.0;
@@ -38,10 +38,10 @@ double diskPeakRadius(const Kerr& bh, const Config& cfg) {
     return best;
 }
 
-// --- Mode animation : séquence d'images frame_NNN.bmp ------------------------
-// Le disque tourne à la vitesse képlérienne relativiste (via la phase t) et la
-// caméra dérive légèrement sur son orbite ZAMO (azimut). Boucle exploitable en
-// vidéo (ffmpeg -i frame_%03d.bmp ... ).
+// --- Animation mode: sequence of frame_NNN.bmp images -----------------------
+// The disc rotates at the relativistic Keplerian speed (through the phase t)
+// and the camera drifts slightly along its ZAMO orbit (azimuth). The loop is
+// usable as video (ffmpeg -i frame_%03d.bmp ... ).
 int runAnimation(Config cfg, const Kerr& bh) {
     const std::filesystem::path dir = std::filesystem::path(cfg.outputDir) / "frames";
     std::error_code ec;
@@ -50,17 +50,17 @@ int runAnimation(Config cfg, const Kerr& bh) {
     const int frames = std::max(1, cfg.animFrames);
     const double rPeak = diskPeakRadius(bh, cfg);
     const double OmegaPeak = bh.orbitalOmega(rPeak);
-    const double Ttotal = cfg.animDiskTurns * 2.0 * kPi / OmegaPeak;   // durée (en M)
+    const double Ttotal = cfg.animDiskTurns * 2.0 * kPi / OmegaPeak;   // duration (in M)
     const double azTotal = cfg.animCameraOrbitDeg * kPi / 180.0;
 
     std::cout << "  Mode ANIMATION : " << frames << " images\n"
-              << "  Rayon de pic r* = " << rPeak << "  ->  Ω(r*) = " << OmegaPeak << "\n"
-              << "  Durée séquence  = " << Ttotal << " M  (" << cfg.animDiskTurns
-              << " tour(s) képlérien(s) au pic)\n"
-              << "  Orbite caméra   = " << cfg.animCameraOrbitDeg << " deg\n"
+              << "  Flux peak radius r* = " << rPeak << "  ->  Ω(r*) = " << OmegaPeak << "\n"
+              << "  Sequence duration = " << Ttotal << " M  (" << cfg.animDiskTurns
+              << " Keplerian turn(s) at the peak)\n"
+              << "  Camera orbit     = " << cfg.animCameraOrbitDeg << " deg\n"
               << "--------------------------------------------------\n";
 
-    Renderer renderer(cfg);   // LUT Planck + texture ciel partagées sur la séquence
+    Renderer renderer(cfg);   // Planck LUT + sky texture shared over the sequence
 
     const auto t0 = std::chrono::steady_clock::now();
     double maxDrift = 0.0;
@@ -82,10 +82,10 @@ int runAnimation(Config cfg, const Kerr& bh) {
     const auto t1 = std::chrono::steady_clock::now();
 
     std::cout << "--------------------------------------------------\n"
-              << "  Séquence terminée en "
+              << "  Sequence finished in "
               << std::chrono::duration<double>(t1 - t0).count() << " s\n"
-              << "  Dérive max de Carter sur la séquence : " << maxDrift << "\n"
-              << "  Assemblage vidéo (exemple) :\n"
+              << "  Max Carter drift over the sequence: " << maxDrift << "\n"
+              << "  Video assembly (example):\n"
               << "    ffmpeg -framerate 30 -i " << (dir / "frame_%03d.bmp").string()
               << " -c:v libx264 -pix_fmt yuv420p blackhole.mp4\n";
     return 0;
@@ -94,21 +94,21 @@ int runAnimation(Config cfg, const Kerr& bh) {
 void printBanner(const Config& cfg, const Kerr& bh) {
     std::cout << "==================================================\n"
               << "  Simulateur de trou noir de Kerr (en rotation)\n"
-              << "  géodésiques nulles, hamiltonien canonique, G = c = 1\n"
+              << "  null geodesics, canonical Hamiltonian, G = c = 1\n"
               << "==================================================\n"
               << "  Masse M            : " << bh.mass() << "\n"
               << "  Spin a/M           : " << bh.spinStar()
               << "   (a = " << bh.spin() << ")\n"
               << "  Horizon externe r+ : " << bh.horizonOuter() << "\n"
               << "  Horizon interne r- : " << bh.horizonInner() << "\n"
-              << "  Ergosphère (éq.)   : " << bh.ergosphereEquator() << "\n"
+              << "  Ergosphere (eq.)   : " << bh.ergosphereEquator() << "\n"
               << "  ISCO (prograde)    : " << bh.iscoPrograde() << "\n"
               << "  Image              : " << cfg.width << " x " << cfg.height
               << "   (" << cfg.samples << "x" << cfg.samples << " AA)\n"
-              << "  Disque (N.-Thorne) : r ∈ [" << bh.iscoPrograde() << ", "
+              << "  Disc (N.-Thorne)   : r ∈ [" << bh.iscoPrograde() << ", "
               << cfg.diskOuter << "]\n"
 #ifdef BHSIM_CUDA
-              << "  Backend            : GPU (CUDA, RKF45 parallèle)\n"
+              << "  Backend            : GPU (CUDA, parallel RKF45)\n"
 #else
               << "  Backend            : CPU" << "\n"
 #endif
@@ -156,14 +156,14 @@ int main(int argc, char** argv) {
     const auto t0 = std::chrono::steady_clock::now();
     const RenderResult res = renderDispatch(renderer);
     const auto t1 = std::chrono::steady_clock::now();
-    std::cout << "  Rendu terminé en "
+    std::cout << "  Render finished in "
               << std::chrono::duration<double>(t1 - t0).count() << " s\n";
 
-    // Vérification de la constante de Carter.
+    // Check of the Carter constant.
     const bool carterOK = res.maxCarterDrift < cfg.carterTolerance;
-    std::cout << "  Constante de Carter K : dérive max = " << res.maxCarterDrift
+    std::cout << "  Carter constant K: max drift = " << res.maxCarterDrift
               << "  (tol " << cfg.carterTolerance << ")  ->  "
-              << (carterOK ? "CONSERVÉE [OK]" : "DÉRIVE [!]") << "\n"
+              << (carterOK ? "CONSERVED [OK]" : "DRIFT [!]") << "\n"
               << "--------------------------------------------------\n";
 
     const std::filesystem::path dir(cfg.outputDir);
@@ -185,10 +185,10 @@ int main(int argc, char** argv) {
         if (writeMatrixCSV(fHit, res.hitType, res.width, res.height))
             { std::cout << "  -> " << fHit << "  (0=fond 1=disque 2=horizon)\n"; ++written; }
         if (writeMatrixCSV(fCar, res.carterDrift, res.width, res.height))
-            { std::cout << "  -> " << fCar << "  (dérive relative de K)\n"; ++written; }
+            { std::cout << "  -> " << fCar << "  (relative drift of K)\n"; ++written; }
     }
 
     std::cout << "--------------------------------------------------\n"
-              << "  " << written << " fichier(s) écrit(s) dans '" << cfg.outputDir << "'.\n";
+              << "  " << written << " file(s) written in '" << cfg.outputDir << "'.\n";
     return written > 0 ? 0 : 1;
 }

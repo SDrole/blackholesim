@@ -4,9 +4,9 @@
 namespace bhsim {
 
 // -----------------------------------------------------------------------------
-// Intégrateurs d'EDO génériques pour l'état géodésique.
-// Les "pas" sont templatés sur le membre de droite f (foncteur/lambda) afin
-// d'être inlinés dans la boucle de rendu. Le contrôleur de pas est dans le .cpp.
+// Generic ODE integrators for the geodesic state.
+// The "steps" are templated on the right-hand side f (functor/lambda) so
+// that they are inlined in the rendering loop. The step controller is in the .cpp.
 // -----------------------------------------------------------------------------
 
 struct StepControl {
@@ -15,8 +15,8 @@ struct StepControl {
     double safety = 0.9;
 };
 
-// À partir de la norme d'erreur pondérée (cible = 1), renvoie le facteur
-// d'échelle du pas (borné) et indique via 'accept' si le pas est validé.
+// From the weighted error norm (target = 1), returns the step scale factor
+// (bounded) and indicates through 'accept' whether the step is accepted.
 double proposeStepFactor(double errorNorm, bool& accept, const StepControl& ctl);
 
 // --- Runge-Kutta 4 classique (pas fixe) -------------------------------------
@@ -31,8 +31,8 @@ State rk4Step(const State& y, double h, Deriv&& f) {
 
 // --- Runge-Kutta-Fehlberg 4(5) (pas adaptatif) ------------------------------
 struct RKF45Result {
-    State y;     // solution avancée (5e ordre, extrapolation locale)
-    State err;   // estimation d'erreur locale (y5 - y4), par composante
+    State y;     // advanced solution (5th order, local extrapolation)
+    State err;   // local error estimate (y5 - y4), per component
 };
 
 template <typename Deriv>

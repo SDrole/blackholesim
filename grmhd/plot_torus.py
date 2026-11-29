@@ -33,13 +33,13 @@ def main():
                linewidths=0.9)
     ax.set(xlim=(3, 44), ylim=(-21, 21), aspect="equal",
            xlabel=r"$r\,\sin\theta\;/\;M$", ylabel=r"$r\,\cos\theta\;/\;M$",
-           title=f"Tore de Fishbone–Moncrief · une orbite · {nr} × {r.shape[0]} cellules")
-    ax.text(0.02, 0.985, "Trait plein · surface initiale\nPointillé · bord du cœur",
+           title=f"Fishbone–Moncrief torus · one orbit · {nr} × {r.shape[0]} cells")
+    ax.text(0.02, 0.985, "Solid line · initial surface\nDashed · edge of the core",
             transform=ax.transAxes, va="top", fontsize=9)
     cb = fig.colorbar(im, ax=ax, orientation="horizontal", shrink=0.76, extend="both",
                       ticks=[-1, -0.1, -0.01, 0, 0.01, 0.1, 1])
     cb.set_ticklabels(["−100 %", "−10 %", "−1 %", "0", "+1 %", "+10 %", "+100 %"])
-    cb.set_label("Variation locale de densité par rapport à l’état initial")
+    cb.set_label("Local density variation with respect to the initial state")
     fig.savefig(args.output, dpi=160)
 
 

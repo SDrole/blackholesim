@@ -4,18 +4,18 @@
 namespace grmhd {
 
 // -----------------------------------------------------------------------------
-// Équation d'état — ISOLÉE derrière une interface minimale.
+// Equation of state - ISOLATED behind a minimal interface.
 //
-// Motif : ne pas disperser Γ et les relations thermodynamiques dans le
-// solveur. Tout ce qui suppose « gaz parfait » doit passer par ici, pour
-// qu'un changement d'EOS (Mignone & McKinney / Synge, en S5+ si le besoin
-// apparaît) reste local.
+// Rationale: do not scatter Γ and the thermodynamic relations through the
+// solver. Everything that assumes "ideal gas" must go through here, so
+// that a change of EOS (Mignone & McKinney / Synge, at S5+ should the need
+// arise) stays local.
 //
-// Convention HARM : la variable thermodynamique primitive est la DENSITÉ
-// D'ÉNERGIE INTERNE `u` (et non la pression). ε = u/ρ est l'énergie interne
-// spécifique, h = 1 + ε + p/ρ l'enthalpie spécifique.
+// HARM convention: the primitive thermodynamic variable is the INTERNAL
+// ENERGY DENSITY `u` (and not the pressure). ε = u/ρ is the specific
+// internal energy, h = 1 + ε + p/ρ the specific enthalpy.
 //
-// Γ-law : p = (Γ-1) u.
+// Γ-law: p = (Γ-1) u.
 // -----------------------------------------------------------------------------
 class IdealGasEOS {
 public:
@@ -23,20 +23,20 @@ public:
 
     double gamma() const { return gamma_; }
 
-    // p(ρ, u) = (Γ-1) u   — indépendante de ρ pour une Γ-law.
+    // p(ρ, u) = (Γ-1) u   - independent of ρ for a Γ-law.
     double pressure(double /*rho*/, double u) const { return (gamma_ - 1.0) * u; }
 
-    // u(ρ, p) : inverse de la précédente.
+    // u(ρ, p): inverse of the previous one.
     double internalEnergy(double /*rho*/, double p) const { return p / (gamma_ - 1.0); }
 
-    // Enthalpie spécifique h = 1 + ε + p/ρ = 1 + Γ u / ρ  (pour une Γ-law).
+    // Specific enthalpy h = 1 + ε + p/ρ = 1 + Γ u / ρ  (for a Γ-law).
     double specificEnthalpy(double rho, double u) const {
         return 1.0 + gamma_ * u / rho;
     }
 
-    // Vitesse du son au carré, forme relativiste : c_s² = Γ p / (ρ h).
-    // Non utilisée en S2 (pas de flux), mais définie ici pour que S3 la
-    // trouve au bon endroit plutôt que de la réinventer dans le solveur.
+    // Sound speed squared, relativistic form: c_s² = Γ p / (ρ h).
+    // Not used at S2 (no fluxes), but defined here so that S3 finds it in
+    // the right place rather than reinventing it in the solver.
     double soundSpeed2(double rho, double u) const {
         const double p = pressure(rho, u);
         const double h = specificEnthalpy(rho, u);

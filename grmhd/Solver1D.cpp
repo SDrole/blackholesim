@@ -122,7 +122,7 @@ bool Solver1D::computeRHS(const std::vector<ConservedState>& cons,
         FV[i] = makeFluidVars(P[i], eos_);
     }
 
-    // 2) Reconstruction aux faces + flux de Riemann.
+    // 2) Reconstruction at the faces + Riemann flux.
     // ONE evaluation per face, shared by the two adjacent cells: this is what
     // makes the scheme conservative to round-off.
     static thread_local std::vector<std::array<double, 5>> faceFlux;
@@ -231,7 +231,7 @@ bool Solver1D::recoverPrimitives(std::vector<ConservedState>& cons, StepResult& 
 
         prim_[i] = p;
 
-        // --- CONTRAT DE CONSERVATION ----------------------------------------
+        // --- CONSERVATION CONTRACT ----------------------------------------
         // U is the variable EVOLVED by the finite-volume scheme and is the
         // authority. As long as the recovery succeeds and no policy has
         // changed P, U must stay EXACTLY as the conservative update produced

@@ -13,13 +13,13 @@ namespace bhsim {
 
 namespace {
 
-constexpr double kDiskGain = 5.0;   // gain de luminosité du disque (HDR, avant tone-mapping)
+constexpr double kDiskGain = 5.0;   // brightness gain of the disc (HDR, before tone mapping)
 
-// --- Rayonnement de corps noir : loi de Planck intégrée contre les CMF CIE 1931 ---
+// --- Black-body radiation: Planck law integrated against the CIE 1931 CMFs ---
 //
-// Approximation analytique multi-lobes des fonctions colorimétriques CIE 1931
-// (Wyman, Sloan & Shirley, JCGT 2013) : g(λ;μ,σ1,σ2) = exp(-½t²) avec
-// t = (λ-μ)/σ, σ = σ1 si λ<μ sinon σ2 ; λ en nanomètres.
+// Multi-lobe analytic approximation of the CIE 1931 colour matching functions
+// (Wyman, Sloan & Shirley, JCGT 2013): g(λ;μ,σ1,σ2) = exp(-½t²) with
+// t = (λ-μ)/σ, σ = σ1 if λ<μ otherwise σ2; λ in nanometres.
 double gaussLobe(double l, double mu, double s1, double s2) {
     const double t = (l - mu) / (l < mu ? s1 : s2);
     return std::exp(-0.5 * t * t);
@@ -38,16 +38,16 @@ double cieZ(double l) {
          + 0.681 * gaussLobe(l, 459.0, 26.0, 13.8);
 }
 
-// Radiance spectrale de Planck (échelle arbitraire) : B_λ ∝ λ⁻⁵ / (e^{c2/λT} - 1).
+// Planck spectral radiance (arbitrary scale): B_λ ∝ λ⁻⁵ / (e^{c2/λT} - 1).
 double planckRad(double lam_nm, double T) {
     constexpr double c2 = 1.43877e7;            // hc/k_B en nm·K
     const double x = c2 / (lam_nm * T);
-    if (x > 700.0) return 0.0;                  // évite l'overflow de exp
+    if (x > 700.0) return 0.0;                  // avoids the overflow of exp
     const double l2 = lam_nm * lam_nm;
     return 1.0 / (l2 * l2 * lam_nm * std::expm1(x));
 }
 
-// Tristimulus XYZ (CIE 1931) du corps noir à T : intégration sur le visible.
+// XYZ tristimulus (CIE 1931) of the black body at T: integration over the visible.
 Vec3 planckXYZ(double T) {
     double X = 0.0, Y = 0.0, Z = 0.0;
     constexpr double lo = 360.0, hi = 830.0, d = 5.0;
@@ -58,7 +58,7 @@ Vec3 planckXYZ(double T) {
     return Vec3(X, Y, Z) * d;
 }
 
-// XYZ (illuminant D65) -> sRGB linéaire.
+// XYZ (illuminant D65) -> linear sRGB.
 Vec3 xyzToLinSRGB(const Vec3& c) {
     return Vec3( 3.2406 * c.x - 1.5372 * c.y - 0.4986 * c.z,
                 -0.9689 * c.x + 1.8758 * c.y + 0.0415 * c.z,
@@ -73,15 +73,15 @@ double hash2(int a, int b) {
     return (x & 0xFFFFFFu) / static_cast<double>(0x1000000);
 }
 
-// --- Bruit de Perlin gradient 3D (Ken Perlin, "improved noise" 2002) ----------
-// Utilisé pour texturer le disque : turbulence de plasma, filaments. La table de
-// permutation est figée (déterministe) ; le bruit est C¹, valeurs dans ~[-1,1].
+// --- 3D gradient Perlin noise (Ken Perlin, "improved noise" 2002) ------------
+// Used to texture the disc: plasma turbulence, filaments. The permutation
+// table is fixed (deterministic); the noise is C¹, values in ~[-1,1].
 struct Perlin3D {
     std::array<int, 512> p;
     Perlin3D() {
         std::array<int, 256> perm;
         for (int i = 0; i < 256; ++i) perm[i] = i;
-        // Mélange déterministe (LCG) — reproductible d'une exécution à l'autre.
+        // Deterministic mixing (LCG) - reproducible from one run to the next.
         uint32_t s = 1234567u;
         for (int i = 255; i > 0; --i) {
             s = s * 1664525u + 1013904223u;
@@ -116,8 +116,8 @@ struct Perlin3D {
 
 const Perlin3D& perlin() { static const Perlin3D inst; return inst; }
 
-// Bruit fractal (fBm) : somme d'octaves de Perlin, fréquence ×lacunarity et
-// amplitude ×gain à chaque octave. Renvoie une valeur ~[-1,1].
+// Fractal noise (fBm): sum of Perlin octaves, frequency ×lacunarity and
+// amplitude ×gain at each octave. Returns a value ~[-1,1].
 double fbm(double x, double y, double z, int octaves, double lacunarity, double gain) {
     double sum = 0.0, amp = 1.0, norm = 0.0, freq = 1.0;
     const Perlin3D& pn = perlin();
@@ -130,12 +130,12 @@ double fbm(double x, double y, double z, int octaves, double lacunarity, double 
     return norm > 0.0 ? sum / norm : 0.0;
 }
 
-// Couleur (sRGB linéaire) d'une étoile d'un type spectral tiré aléatoirement
-// selon la fonction de masse initiale (loi de puissance : rares chaudes/bleues
-// O,B,A ; nombreuses froides/rouges K,M). u ∈ [0,1) sélectionne le type.
+// Colour (linear sRGB) of a star whose spectral type is drawn at random
+// according to the initial mass function (power law: rare hot/blue O,B,A;
+// numerous cool/red K,M). u ∈ [0,1) selects the type.
 Vec3 spectralColor(double u) {
-    // Fréquences relatives approchées (séquence principale du voisinage solaire).
-    // O/B/A/F/G/K/M cumulés — dominés par K et M.
+    // Approximate relative frequencies (main sequence of the solar neighbourhood).
+    // O/B/A/F/G/K/M cumulated - dominated by K and M.
     struct SC { double cum; Vec3 rgb; };
     static const SC table[] = {
         { 0.0003, Vec3(0.62, 0.74, 1.00) },  // O — bleu
@@ -157,13 +157,13 @@ Renderer::Renderer(const Config& cfg)
     isco_  = bh_.iscoPrograde();
     rPlus_ = bh_.horizonOuter();
     rObs_  = cfg.cameraDistance;
-    obsLapse_ = camera_.observerLapse();   // tétrade ZAMO de la caméra (distance finie)
+    obsLapse_ = camera_.observerLapse();   // ZAMO tetrad of the camera (finite distance)
     obsOmega_ = camera_.observerOmega();
-    animTime_    = cfg_.time;              // état d'animation initial (image fixe)
+    animTime_    = cfg_.time;              // initial animation state (still image)
     animAzimuth_ = cfg_.cameraAzimuth;
 
-    // Normalisation du profil de flux de Page-Thorne (pic sur [ISCO, bord]) et
-    // rayon de pic (référence pour la vitesse angulaire de rotation de la texture).
+    // Normalisation of the Page-Thorne flux profile (peak over [ISCO, edge]) and
+    // peak radius (reference for the angular rotation speed of the texture).
     diskShapeMax_ = 1e-30;
     diskPeakR_ = isco_ * 1.5;
     const int N = 4000;
@@ -173,10 +173,11 @@ Renderer::Renderer(const Config& cfg)
         if (f > diskShapeMax_) { diskShapeMax_ = f; diskPeakR_ = r; }
     }
 
-    // Table température -> couleur sRGB linéaire physique (loi de Planck intégrée
-    // contre les CMF CIE 1931). On normalise par la luminance Y du corps noir à
-    // la température de pic du disque : un pixel au pic (g = 1) a donc Y = 1, les
-    // zones plus chaudes (beaming Doppler) dépassent 1 -> HDR géré par l'ACES.
+    // Temperature -> physical linear sRGB colour table (Planck law integrated
+    // against the CIE 1931 CMFs). We normalise by the luminance Y of the black
+    // body at the peak temperature of the disc: a pixel at the peak (g = 1)
+    // therefore has Y = 1, hotter zones (Doppler beaming) exceed 1 -> HDR
+    // handled by ACES.
     const int NL = 2048;
     lutInvStep_ = NL / (lutTmax_ - lutTmin_);
     const Vec3 xyzRef = planckXYZ(cfg_.diskTempScaleK);
@@ -185,15 +186,15 @@ Renderer::Renderer(const Config& cfg)
     for (int k = 0; k <= NL; ++k) {
         const double T = lutTmin_ + (lutTmax_ - lutTmin_) * k / NL;
         Vec3 rgb = xyzToLinSRGB(planckXYZ(T) * invYref);
-        rgb.x = std::max(0.0, rgb.x);            // clamp hors-gamut (couleurs saturées)
+        rgb.x = std::max(0.0, rgb.x);            // out-of-gamut clamp (saturated colours)
         rgb.y = std::max(0.0, rgb.y);
         rgb.z = std::max(0.0, rgb.z);
         tempLUT_[k] = rgb;
     }
 
-    // Chargement optionnel d'une carte stellaire équirectangulaire (BMP 24 bits).
-    // Décodée en sRGB linéaire (inverse gamma 2.2) pour rester cohérente avec le
-    // pipeline HDR ; à défaut, on retombe sur le champ d'étoiles procédural.
+    // Optional loading of an equirectangular star map (24-bit BMP).
+    // Decoded into linear sRGB (inverse gamma 2.2) to stay consistent with the
+    // HDR pipeline; failing that, we fall back on the procedural star field.
     if (!cfg_.starTexturePath.empty()) {
         std::ifstream f(cfg_.starTexturePath, std::ios::binary);
         if (f) {
@@ -233,7 +234,7 @@ Renderer::Renderer(const Config& cfg)
             }
         }
         if (!skyLoaded_)
-            std::fprintf(stderr, "  [ciel] texture '%s' illisible -> étoiles procédurales\n",
+            std::fprintf(stderr, "  [sky] texture '%s' unreadable -> procedural stars\n",
                          cfg_.starTexturePath.c_str());
     }
 }
@@ -248,23 +249,23 @@ Vec3 Renderer::planckColor(double T) const {
     return lerp(tempLUT_[k], tempLUT_[k + 1], f - k);
 }
 
-// Modulation de plasma au point équatorial (r, φ). Le motif co-tourne à la
-// vitesse angulaire képlérienne relativiste Ω(r) = √M/(r^{3/2}+a√M) : on l'évalue
-// dans le repère co-mobile φ_co = φ - Ω(r)·t. Combine une turbulence fBm 3D
-// (filaments) et des bras spiraux logarithmiques. Renvoie un facteur >= 0
-// d'espérance ~1 (1 = disque homogène d'origine).
+// Plasma modulation at the equatorial point (r, φ). The pattern co-rotates at
+// the relativistic Keplerian angular speed Ω(r) = √M/(r^{3/2}+a√M): we
+// evaluate it in the co-moving frame φ_co = φ - Ω(r)·t. Combines a 3D fBm
+// turbulence (filaments) and logarithmic spiral arms. Returns a factor >= 0
+// with expectation ~1 (1 = the original homogeneous disc).
 double Renderer::diskTexture(double r, double phi) const {
     const double Omega = bh_.orbitalOmega(r);
     const double phiCo = phi - Omega * animTime_;
 
-    // Coordonnées cartésiennes co-mobiles (continuité automatique en φ). Le
-    // cisaillement différentiel (Ω dépend de r) étire naturellement les filaments
-    // en arcs : structure spirale émergente du disque de Novikov-Thorne.
+    // Co-moving Cartesian coordinates (automatic continuity in φ). The
+    // differential shear (Ω depends on r) naturally stretches the filaments
+    // into arcs: a spiral structure emerging from the Novikov-Thorne disc.
     const double fr = cfg_.diskNoiseFreq;
     const double nx = r * std::cos(phiCo) * fr;
     const double ny = r * std::sin(phiCo) * fr;
-    // Strates radiales + dérive temporelle (filaments qui se forment/dissipent,
-    // au-delà de la simple co-rotation rigide).
+    // Radial strata + temporal drift (filaments that form/dissipate, beyond
+    // the mere rigid co-rotation).
     const double nz = std::log(std::max(r, 1e-3)) * 1.3 + cfg_.diskNoiseEvolution * animTime_;
 
     double turb = fbm(nx, ny, nz, cfg_.diskNoiseOctaves,
@@ -281,15 +282,15 @@ double Renderer::diskTexture(double r, double phi) const {
     }
 
     const double f = 1.0 + cfg_.diskNoiseStrength * turb + arms;
-    return std::max(0.05, f);   // jamais totalement noir (plancher de plasma ténu)
+    return std::max(0.05, f);   // never fully black (floor of tenuous plasma)
 }
 
-// Densité volumétrique du disque : tore géométriquement épais (et non plus un
-// plan infiniment mince). Enveloppe radiale (montée à l'ISCO, coupure au bord)
-// × profil vertical gaussien de demi-épaisseur H(r) = 0.05 r (H/r = 5%, ordre
-// de grandeur standard d'un disque mince relativiste) × turbulence/bras
-// spiraux (diskTexture, réutilisée telle quelle comme facteur de densité —
-// c'est la densité de plasma qui varie, pas la température).
+// Volumetric density of the disc: a geometrically thick torus (and no longer
+// an infinitely thin plane). Radial envelope (rise at the ISCO, cut-off at the
+// edge) × Gaussian vertical profile of half-thickness H(r) = 0.05 r
+// (H/r = 5%, the standard order of magnitude of a relativistic thin disc) ×
+// turbulence/spiral arms (diskTexture, reused as such as a density factor -
+// it is the plasma density that varies, not the temperature).
 double Renderer::diskDensity(double r, double sinTheta, double cosTheta, double phi) const {
     (void)sinTheta;
     if (r <= isco_ || r >= cfg_.diskOuter) return 0.0;
@@ -305,17 +306,17 @@ double Renderer::diskDensity(double r, double sinTheta, double cosTheta, double 
     return vert * rad * diskTexture(r, phi);
 }
 
-// Backend procédural de l'interface PlasmaState (cf. Plasma.hpp). Pure
-// plomberie : rho reprend diskDensity() telle quelle (même seuil de validité
-// 1e-4 que l'ancien test inline dans traceRay), zéro nouvelle physique.
+// Procedural backend of the PlasmaState interface (see Plasma.hpp). Pure
+// plumbing: rho takes diskDensity() as such (same validity threshold 1e-4 as
+// the former inline test in traceRay), zero new physics.
 //
-// La quadrivitesse u^mu est celle d'une orbite circulaire képlérienne
-// équatoriale exacte (Ω(r) et u^t déjà calculés ailleurs dans Metric.cpp,
-// utilisés ici tels quels — pas une approximation nouvelle). Le champ B est
-// en revanche un JOUET (toroïdal, aligné sur l'écoulement, magnitude
-// arbitraire) : aucun backend GRMHD réel ne l'alimente encore, donc B4 n'est
-// pas utilisé par le pipeline de rendu actuel (réservé aux étapes 3-4 :
-// coefficients synchrotron / polarisation, cf. docs/SESSION_LOG_AND_ROADMAP.md).
+// The four-velocity u^mu is that of an exact equatorial circular Keplerian
+// orbit (Ω(r) and u^t already computed elsewhere in Metric.cpp, used here as
+// such - not a new approximation). The B field, on the other hand, is a TOY
+// (toroidal, aligned with the flow, arbitrary magnitude): no real GRMHD
+// backend feeds it yet, so B4 is not used by the current rendering pipeline
+// (reserved for steps 3-4: synchrotron coefficients / polarisation, see
+// docs/SESSION_LOG_AND_ROADMAP.md).
 PlasmaState Renderer::sampleProceduralPlasma(double r, double sinTheta, double cosTheta, double phi) const {
     PlasmaState ps;
     ps.rho = diskDensity(r, sinTheta, cosTheta, phi);
@@ -332,20 +333,20 @@ PlasmaState Renderer::sampleProceduralPlasma(double r, double sinTheta, double c
     ps.B4[0] = 0.0;
     ps.B4[1] = 0.0;
     ps.B4[2] = 0.0;
-    ps.B4[3] = Omega * ut;   // toy field, même direction que le flot
+    ps.B4[3] = Omega * ut;   // toy field, same direction as the flow
 
-    ps.Theta_e = 0.0;        // non peuplé avant l'étape 2 (prescription R-beta)
+    ps.Theta_e = 0.0;        // not populated before step 2 (R-beta prescription)
 
     return ps;
 }
 
-// Fonction source du transfert radiatif : corps noir de Page-Thorne à la
-// température perçue T_obs = g·T_em. Le beaming bolométrique (Stefan-Boltzmann
-// L ∝ T_obs⁴, invariance relativiste de I_ν/ν³) est DÉJÀ porté par la LUT
-// planckColor (intégrale de Planck, qui croît en ~T⁴) : ne PAS multiplier par
-// un g⁴ supplémentaire ici (bug corrigé — la version initiale, copiée du
-// facteur explicite du kernel CUDA qui utilise un Planck RVB non calibré,
-// comptait le beaming deux fois et saturait tout en blanc).
+// Source function of the radiative transfer: Page-Thorne black body at the
+// perceived temperature T_obs = g·T_em. The bolometric beaming
+// (Stefan-Boltzmann L ∝ T_obs⁴, relativistic invariance of I_ν/ν³) is ALREADY
+// carried by the planckColor LUT (Planck integral, which grows as ~T⁴): do
+// NOT multiply by an extra g⁴ here (bug fixed - the initial version, copied
+// from the explicit factor of the CUDA kernel which uses an uncalibrated RGB
+// Planck, counted the beaming twice and saturated everything to white).
 Vec3 Renderer::diskSource(double r, double Lz, double& gOut) const {
     const double rel = std::clamp(bh_.pageThorneFlux(r) / diskShapeMax_, 0.0, 1.0);
     const double Tem = cfg_.diskTempScaleK * std::pow(rel, 0.25);
@@ -357,19 +358,19 @@ Vec3 Renderer::diskSource(double r, double Lz, double& gOut) const {
     return planckColor(g * Tem) * (kDiskGain * cfg_.diskExposure);
 }
 
-// Position pseudo-cartésienne de Kerr (sphéroïdale oblate) : sert uniquement à
-// mesurer la longueur géométrique ds d'un segment de rayon pour le transfert
-// radiatif (profondeur optique dτ = χ ds) ; n'altère pas la géodésique en BL.
+// Kerr pseudo-Cartesian position (oblate spheroidal): serves only to measure
+// the geometric length ds of a ray segment for the radiative transfer (optical
+// depth dτ = χ ds); it does not alter the geodesic in BL.
 static Vec3 kerrCartesian(double r, double sinTheta, double cosTheta, double phi, double a) {
     const double R = std::sqrt(r * r + a * a);
     return Vec3(R * sinTheta * std::cos(phi), R * sinTheta * std::sin(phi), r * cosTheta);
 }
 
-// Couleur du ciel pour la direction d'évasion d̂ (déjà tournée de l'azimut
-// caméra). Échantillonne la texture équirectangulaire si chargée, sinon génère
-// un champ d'étoiles procédural en loi de puissance (types spectraux O..M). Dans
-// les deux cas la distorsion gravitationnelle (anneau d'Einstein) est préservée
-// car d̂ est la direction réellement intégrée le long de la géodésique.
+// Sky colour for the escape direction d̂ (already rotated by the camera
+// azimuth). Samples the equirectangular texture if loaded, otherwise generates
+// a procedural power-law star field (spectral types O..M). In both cases the
+// gravitational distortion (Einstein ring) is preserved, because d̂ is the
+// direction actually integrated along the geodesic.
 Vec3 Renderer::skyColor(const Vec3& d) const {
     const double phi   = std::atan2(d.y, d.x);
     const double theta = std::acos(std::clamp(d.z, -1.0, 1.0));
@@ -384,12 +385,12 @@ Vec3 Renderer::skyColor(const Vec3& d) const {
         return Vec3(skyTex_[idx+0], skyTex_[idx+1], skyTex_[idx+2]);
     }
 
-    // Fond galactique ténu (gradient bleu sombre selon la latitude).
+    // Tenuous galactic background (dark blue gradient with latitude).
     const double t = 0.5 * (d.z + 1.0);
     Vec3 col = lerp(Vec3(0.018, 0.020, 0.030), Vec3(0.002, 0.002, 0.010), t);
 
-    // Cellules angulaires : une étoile éventuelle par cellule, magnitude tirée en
-    // loi de puissance (m = u^p : beaucoup de ternes, rares très brillantes).
+    // Angular cells: at most one star per cell, magnitude drawn from a power
+    // law (m = u^p: many dull ones, a few very bright).
     const double cell = 0.045;
     const int cu = static_cast<int>(std::floor(phi / cell));
     const int cv = static_cast<int>(std::floor(theta / cell));
@@ -401,7 +402,7 @@ Vec3 Renderer::skyColor(const Vec3& d) const {
         const double dv = theta - (cv + by) * cell;
         const double sigma = 0.005;
         const double inten = std::exp(-(du * du + dv * dv) / (2.0 * sigma * sigma));
-        // Loi de puissance de luminosité (exposant élevé -> queue de brillantes).
+        // Power law of brightness (high exponent -> tail of bright ones).
         const double mag = std::pow(hash2(cu * 5 + 3, cv * 11 + 7), 7.0);
         const double bright = (0.25 + 6.0 * mag) * inten * cfg_.starBrightness;
         const Vec3 sc = spectralColor(hash2(cu + 99, cv - 13));
@@ -410,14 +411,14 @@ Vec3 Renderer::skyColor(const Vec3& d) const {
     return col;
 }
 
-// Tracé arrière d'un rayon : intégration géodésique RKF45 (inchangée) + à
-// chaque pas accepté qui traverse le tore du disque, transfert radiatif
-// dI/dλ = j - χI résolu sur le segment (composition front-to-back). Le photon
-// TRAVERSE le volume sans s'arrêter au premier contact : on accumule
-// l'émission jusqu'à saturation optique (trans -> 0) ou sortie de la scène.
-// Remplace l'ancien modèle de disque infiniment mince (un seul croisement du
-// plan équatorial) par un tore géométriquement épais, cohérent avec l'aspect
-// « gaz lumineux » attendu plutôt qu'un anneau peint à plat.
+// Backward tracing of a ray: RKF45 geodesic integration (unchanged) + at each
+// accepted step that crosses the torus of the disc, radiative transfer
+// dI/dλ = j - χI solved over the segment (front-to-back composition). The
+// photon CROSSES the volume without stopping at the first contact: we
+// accumulate the emission until optical saturation (trans -> 0) or exit from
+// the scene. Replaces the former infinitely thin disc model (a single crossing
+// of the equatorial plane) with a geometrically thick torus, consistent with
+// the expected "luminous gas" look rather than a flatly painted ring.
 Renderer::Sample Renderer::traceRay(const Photon& photon) const {
     State y = photon.state;
     const Constants c = photon.constants;
@@ -432,8 +433,8 @@ Renderer::Sample Renderer::traceRay(const Photon& photon) const {
 
     const double rStop = rPlus_ * (1.0 + cfg_.horizonMargin);
     const double atol = cfg_.tolerance, rtol = cfg_.tolerance;
-    const double kAbs = cfg_.diskOpacity;               // χ = kAbs · densité
-    const double marchStep = 0.05;                      // pas λ max imposé dans le volume
+    const double kAbs = cfg_.diskOpacity;               // χ = kAbs · density
+    const double marchStep = 0.05;                      // maximum λ step imposed inside the volume
 
     double h = cfg_.stepInitial;
     double maxDrift = 0.0;
@@ -446,10 +447,10 @@ Renderer::Sample Renderer::traceRay(const Photon& photon) const {
 
     for (int step = 0; step < cfg_.maxSteps; ++step) {
         const double r = y.r;
-        // Pas borné par la distance à l'horizon : fin près de r+, large au loin.
+        // Step bounded by the distance to the horizon: fine near r+, wide far away.
         double hMaxEff = std::clamp(0.3 * (r - rPlus_), cfg_.stepMin, cfg_.stepMax);
-        // Raffinement du pas dans la couche mince du disque (|cosθ| petit) pour
-        // échantillonner correctement le profil vertical gaussien.
+        // Refinement of the step in the thin layer of the disc (small |cosθ|) in
+        // order to sample the Gaussian vertical profile properly.
         if (cfg_.diskEnabled && r >= isco_ && r <= cfg_.diskOuter && std::fabs(std::cos(y.theta)) < 0.15)
             hMaxEff = std::min(hMaxEff, marchStep);
         if (h > hMaxEff) h = hMaxEff;
@@ -461,12 +462,12 @@ Renderer::Sample Renderer::traceRay(const Photon& photon) const {
 
         if (!accept && h > cfg_.stepMin) {
             h = std::clamp(h * factor, cfg_.stepMin, hMaxEff);
-            continue;                                  // pas rejeté : on raffine
+            continue;                                  // step rejected: we refine
         }
 
         const State yNew = res.y;
 
-        // --- Échantillon volumétrique au milieu du segment ---
+        // --- Volumetric sample at the middle of the segment ---
         if (cfg_.diskEnabled && trans > 0.003) {
             const double rm  = 0.5 * (y.r + yNew.r);
             const double thm = 0.5 * (y.theta + yNew.theta);
@@ -476,7 +477,7 @@ Renderer::Sample Renderer::traceRay(const Photon& photon) const {
 
             if (ps.valid) {
                 const double dens = ps.rho;
-                // Longueur géométrique du segment (pseudo-cartésien de Kerr).
+                // Geometric length of the segment (Kerr pseudo-Cartesian).
                 const Vec3 p0 = kerrCartesian(y.r,    std::max(std::sin(y.theta), 1e-6),    std::cos(y.theta),    y.phi,    a);
                 const Vec3 p1 = kerrCartesian(yNew.r, std::max(std::sin(yNew.theta), 1e-6), std::cos(yNew.theta), yNew.phi, a);
                 const double ds = (p1 - p0).norm();
@@ -495,14 +496,14 @@ Renderer::Sample Renderer::traceRay(const Photon& photon) const {
             }
         }
 
-        // Vérification de la constante de Carter sur le nouvel état.
+        // Check of the Carter constant on the new state.
         const double drift = std::fabs(carterK(yNew, bh_, c) - K0) / (std::fabs(K0) + 1e-12);
         maxDrift = std::max(maxDrift, drift);
 
         y = yNew;
         h = std::clamp(h * factor, cfg_.stepMin, hMaxEff);
 
-        if (trans < 0.003)              { break; }                 // volume optiquement saturé
+        if (trans < 0.003)              { break; }                 // volume optically saturated
         if (y.r <= rStop)               { fellIn  = true; break; }
         if (y.r >= rObs_ && y.pr > 0.0) { escaped = true; break; }
     }
@@ -514,14 +515,14 @@ Renderer::Sample Renderer::traceRay(const Photon& photon) const {
 
     Vec3 bg(0.0, 0.0, 0.0);
     if (escaped && trans > 0.0) {
-        // Azimut caméra : orbite ZAMO simulée par une rotation rigide du ciel
-        // autour de l'axe de spin (axisymétrie de Kerr).
+        // Camera azimuth: ZAMO orbit simulated by a rigid rotation of the sky
+        // about the spin axis (axisymmetry of Kerr).
         const double phiSky = y.phi + animAzimuth_;
         const double st = std::sin(y.theta), ct = std::cos(y.theta);
         const Vec3 dir(st * std::cos(phiSky), st * std::sin(phiSky), ct);
         bg = skyColor(dir);
     }
-    s.color = Iacc + bg * trans;   // ciel résiduel derrière le volume, atténué
+    s.color = Iacc + bg * trans;   // residual sky behind the volume, attenuated
     return s;
 }
 
@@ -577,8 +578,9 @@ RenderResult Renderer::render() const {
     }
     std::fprintf(stderr, "\n");
 
-    // Réponse instrumentale (PSF) : appliquée sur le HDR linéaire, avant tout
-    // tone-mapping (cf. Config::glow* — convolution à énergie conservée).
+    // Instrumental response (PSF): applied on the linear HDR, before any tone
+    // mapping (see Config::glow* - energy-conserving convolution).
+
     if (cfg_.glowEnabled)
         out.image.applyPointSpreadFunction(cfg_.glowRadiusFrac, cfg_.glowStrength);
 

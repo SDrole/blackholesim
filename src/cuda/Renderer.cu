@@ -1,31 +1,31 @@
 // -----------------------------------------------------------------------------
-// Renderer.cu — portage CUDA du moteur de rendu Kerr.
+// Renderer.cu - CUDA port of the Kerr rendering engine.
 //
-// Réécriture de l'intégrateur géodésique RKF45 (hamiltonien canonique, métrique
-// de Kerr) et du disque relativiste de Novikov-Thorne (flux de Page-Thorne) sous
-// forme de kernel massivement parallèle : un thread CUDA trace tous les rayons
-// SSAA d'un pixel. Le résultat (image HDR linéaire + cartes scientifiques) est
-// strictement identique à celui du moteur CPU (mêmes formules, double précision)
-// afin de préserver la conservation de la constante de Carter (< 1e-6).
+// A rewrite of the RKF45 geodesic integrator (canonical Hamiltonian, Kerr
+// metric) and of the relativistic Novikov-Thorne disc (Page-Thorne flux) as a
+// massively parallel kernel: one CUDA thread traces all the SSAA rays of a
+// pixel. The result (linear HDR image + scientific maps) is strictly identical
+// to that of the CPU engine (same formulas, double precision) in order to
+// preserve the conservation of the Carter constant (< 1e-6).
 //
-// La précision DOUBLE est conservée volontairement : le contrôleur de pas vise
-// atol = rtol = 1e-10 et la dérive de Carter est vérifiée à 1e-6 — hors de portée
-// du simple précision. Sur Ada (RTX 4090) le FP64 est bridé (1:64), mais le
-// parallélisme (≈132 M rayons/image traités de front) reste très supérieur au CPU.
+// DOUBLE precision is kept deliberately: the step controller targets
+// atol = rtol = 1e-10 and the Carter drift is checked at 1e-6 - out of reach
+// of single precision. On Ada (RTX 4090) FP64 is throttled (1:64), but the
+// parallelism (≈132 M rays/image handled at once) remains far above the CPU.
 //
-// Trois raffinements de fidélité visuelle (au-delà du portage 1:1 du CPU) :
-//   1. Turbulence MHD anisotrope (dev_mhdDensityFactor, dev_shearAspect) : le
-//      bruit du plasma est étiré azimutalement par le cisaillement képlérien
-//      différentiel plutôt que simplement tourné en bloc — cf. commentaire
-//      détaillé au-dessus de dev_mhdDensityFactor.
-//   2. Transfert radiatif multi-bande (dev_opacitySpectrum, dev_traceRay) :
-//      transmittance RGB vectorielle (opacité chromatique par canal), au lieu
-//      d'un scalaire gris appliqué identiquement aux 3 canaux.
-//   3. Anneaux de photons d'ordre élevé n≥2,3 (photonRingRadius/Step,
-//      ringSupersample dans renderKernel) : pas raffiné dans tout le corridor
-//      de la sphère de photons + budget de pas dédié (gpuMaxSteps) pour éviter
-//      la terminaison prématurée des rayons quasi critiques, et
-//      sur-échantillonnage adaptatif ciblé sur les pixels de bord.
+// Three refinements of visual fidelity (beyond the 1:1 port of the CPU):
+//   1. Anisotropic MHD turbulence (dev_mhdDensityFactor, dev_shearAspect): the
+//      plasma noise is stretched azimuthally by the differential Keplerian
+//      shear rather than merely rotated as a block - see the detailed comment
+//      above dev_mhdDensityFactor.
+//   2. Multi-band radiative transfer (dev_opacitySpectrum, dev_traceRay):
+//      vectorial RGB transmittance (chromatic opacity per channel), instead of
+//      a grey scalar applied identically to the 3 channels.
+//   3. High-order photon rings n≥2,3 (photonRingRadius/Step, ringSupersample
+//      in renderKernel): a refined step throughout the whole corridor of the
+//      photon sphere + a dedicated step budget (gpuMaxSteps) to avoid the
+//      premature termination of near-critical rays, and adaptive supersampling
+//      targeted at the edge pixels.
 // -----------------------------------------------------------------------------
 #include <cuda_runtime.h>
 
@@ -52,38 +52,38 @@ namespace cuda_detail {
         }                                                                       \
     } while (0)
 
-// Table de permutation de Perlin (identique à la version CPU), en mémoire
-// constante : accès rapide et diffusé pour le bruit de plasma du disque.
+// Perlin permutation table (identical to the CPU version), in constant
+// memory: fast and broadcast access for the plasma noise of the disc.
 __constant__ int c_perm[512];
 
-// --- Paramètres de la scène transmis au kernel (POD, passé par valeur) --------
+// --- Scene parameters passed to the kernel (POD, passed by value) ------------
 struct GpuParams {
     double M, a;                       // masse, spin (longueur)
-    int    W, H, S;                    // largeur, hauteur, SSAA (S×S échantillons)
+    int    W, H, S;                    // width, height, SSAA (S×S samples)
     double exposure;
 
-    // Caméra (observateur ZAMO à distance finie) — tétrade constante par image.
+    // Camera (ZAMO observer at finite distance) - tetrad constant per image.
     double rObs, thetaObs, halfWidth, halfHeight;
     double obsLapse, obsOmega, obsSigma, obsDelta, obsGphiphi, obsSin, obsCos;
 
     // Disque de Novikov-Thorne.
     int    diskEnabled;
     double isco, diskOuter, diskShapeMax, diskTempScaleK, diskPeakR, diskGain;
-    double diskExposure, diskOpacity;   // contraste volumétrique (exposition + opacité χ)
+    double diskExposure, diskOpacity;   // volumetric contrast (exposure + opacity χ)
     double opacitySpectralIndex;        // χ_λ ∝ (λref/λ)^indice : auto-absorption chromatique
     double planckNorm;                  // calibration luminance de dev_planckB (cf. commentaire)
 
-    // Texture de plasma (fBm + bras spiraux) + anisotropie MHD (cisaillement képlérien).
+    // Plasma texture (fBm + spiral arms) + MHD anisotropy (Keplerian shear).
     double noiseStrength, noiseFreq, noiseLacunarity, noiseGain;
     int    noiseOctaves, spiralArms;
     double spiralPitch, spiralStrength, noiseEvolution;
     double shearWindup, shearGain, fluxPower;
 
-    // Intégrateur RKF45 adaptatif.
+    // Adaptive RKF45 integrator.
     double tolerance, stepInitial, stepMax, stepMin, horizonMargin, rPlus, safety;
     int    maxSteps;
 
-    // Corridor de raffinement pour les anneaux de photons d'ordre élevé + AA adaptative.
+    // Refinement corridor for the high-order photon rings + adaptive AA.
     double photonRingRadius, photonRingStep;
     int    ringSupersample;
 
@@ -93,11 +93,11 @@ struct GpuParams {
     int    skyW, skyH, skyLoaded;
     double starDensity, starBrightness;
 
-    // État d'animation courant.
+    // Current animation state.
     double animTime, animAzimuth;
 };
 
-// --- État géodésique vu comme vecteur à 5 composantes -------------------------
+// --- Geodesic state seen as a 5-component vector -----------------------------
 struct GState { double r, theta, phi, pr, pth; };
 
 __device__ __forceinline__ GState operator+(const GState& a, const GState& b) {
@@ -118,7 +118,7 @@ __device__ __forceinline__ double clampd(double x, double lo, double hi) {
 }
 
 // =============================================================================
-//  Géométrie de Kerr / disque (équivalents device de Metric.cpp)
+//  Kerr / disc geometry (device equivalents of Metric.cpp)
 // =============================================================================
 __device__ __forceinline__ double dev_orbitalOmega(double r, double M, double a) {
     return sqrt(M) / (pow(r, 1.5) + a * sqrt(M));
@@ -136,7 +136,7 @@ __device__ __forceinline__ double dev_diskRedshift(double r, double Lz, double a
     return (1.0 - omegaObs * Lz) / denom;
 }
 
-// Coefficient logarithmique du flux de Page-Thorne (racine xi, autres xj, xk).
+// Logarithmic coefficient of the Page-Thorne flux (root xi, others xj, xk).
 __device__ __forceinline__ double dev_ptCoeff(double xi, double xj, double xk, double as) {
     if (fabs(xi) < 1e-9) return 0.0;
     return 3.0 * (xi - as) * (xi - as) / (xi * (xi - xj) * (xi - xk));
@@ -171,7 +171,7 @@ __device__ double dev_pageThorne(double r, const GpuParams& p) {
 }
 
 // =============================================================================
-//  Géodésique (équivalent device de Geodesic.cpp)
+//  Geodesic (device equivalent of Geodesic.cpp)
 // =============================================================================
 __device__ GState dev_rhs(const GState& s, double M, double a, double E, double Lz) {
     const double r = s.r;
@@ -216,7 +216,7 @@ __device__ __forceinline__ double dev_carterK(const GState& s, double a, double 
     return Q + LmaE * LmaE;
 }
 
-// --- Runge-Kutta-Fehlberg 4(5) : un pas, renvoie y5 et l'erreur (y5 - y4) -----
+// --- Runge-Kutta-Fehlberg 4(5): one step, returns y5 and the error (y5 - y4) -
 __device__ void dev_rkf45(const GState& y, double h, double M, double a, double E, double Lz,
                           GState& y5, GState& err) {
     const GState k1 = dev_rhs(y, M, a, E, Lz);
@@ -257,7 +257,7 @@ __device__ __forceinline__ double dev_proposeStepFactor(double errorNorm, bool& 
 }
 
 // =============================================================================
-//  Caméra (équivalent device de Camera.cpp) — tétrade ZAMO précalculée
+//  Camera (device equivalent of Camera.cpp) - precomputed ZAMO tetrad
 // =============================================================================
 __device__ GPhoton dev_generateRay(int i, int j, double offX, double offY, const GpuParams& p) {
     const double a = p.a;
@@ -289,7 +289,7 @@ __device__ GPhoton dev_generateRay(int i, int j, double offX, double offY, const
 }
 
 // =============================================================================
-//  Bruit de Perlin / texture de plasma (équivalent device de Renderer.cpp)
+//  Perlin noise / plasma texture (device equivalent of Renderer.cpp)
 // =============================================================================
 __device__ __forceinline__ double dev_fade(double t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
 __device__ __forceinline__ double dev_grad(int h, double x, double y, double z) {
@@ -325,17 +325,17 @@ __device__ double dev_fbm(double x, double y, double z, int octaves, double lacu
     return norm > 0.0 ? sum / norm : 0.0;
 }
 // =============================================================================
-//  Pipeline VOLUMÉTRIQUE (FP32, intrinsèques CUDA) — remplace l'ancien disque
-//  plan. Géométrie épaisse H(r)=0.05 r, turbulence MHD (fBm), thermodynamique
-//  de Novikov-Thorne et corps noir de Planck échantillonné en RVB. La précision
-//  simple est volontaire ici : ce bloc est le coût dominant et n'intervient pas
-//  dans la conservation de Carter (assurée par la géodésique restée en double).
+//  VOLUMETRIC pipeline (FP32, CUDA intrinsics) - replaces the former flat
+//  disc. Thick geometry H(r)=0.05 r, MHD turbulence (fBm), Novikov-Thorne
+//  thermodynamics and a Planck black body sampled in RGB. Single precision is
+//  deliberate here: this block is the dominant cost and plays no part in the
+//  conservation of Carter (ensured by the geodesic, which stayed in double).
 // =============================================================================
 __device__ __forceinline__ float dev_clampf(float x, float lo, float hi) {
     return x < lo ? lo : (x > hi ? hi : x);
 }
 
-// --- Bruit de Perlin simple précision (intrinsèques) : turbulence de plasma ---
+// --- Single-precision Perlin noise (intrinsics): plasma turbulence ----------
 __device__ __forceinline__ float dev_fadef(float t) {
     return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
 }
@@ -372,9 +372,9 @@ __device__ float dev_fbmf(float x, float y, float z, int octaves, float lacunari
     return norm > 0.0f ? sum / norm : 0.0f;
 }
 
-// --- Température locale de Novikov-Thorne : T(r) ∝ r^{-3/4} (1-√(r_in/r))^{1/4} -
-// La correction de bord intérieur encode le spin via r_isco(a). Normalisée pour
-// que diskTempScaleK soit atteinte au pic (r ≈ 1.361 r_isco ; h_max ≈ 0.4878).
+// --- Local Novikov-Thorne temperature: T(r) ∝ r^{-3/4} (1-√(r_in/r))^{1/4} ---
+// The inner-edge correction encodes the spin through r_isco(a). Normalised so
+// that diskTempScaleK is reached at the peak (r ≈ 1.361 r_isco; h_max ≈ 0.4878).
 __device__ __forceinline__ float dev_ntTemperature(float r, const GpuParams& p) {
     const float ri = (float)p.isco;
     if (r <= ri) return 0.0f;
@@ -384,15 +384,16 @@ __device__ __forceinline__ float dev_ntTemperature(float r, const GpuParams& p) 
     return (float)p.diskTempScaleK * peakNorm * base * corr;
 }
 
-// --- Corps noir de Planck échantillonné en RVB (700 / 546 / 435 nm) -----------
+// --- Planck black body sampled in RGB (700 / 546 / 435 nm) ------------------
 // B(λ,T) ∝ λ^{-5} / (exp(c2/(λT)) - 1), c2 = hc/k_B = 1.43877688e7 nm·K.
-// La référence verte (546 nm) ne donne PAS des valeurs O(1) en général — au pic
-// du disque (T ~ 7000 K), B(546,T) ~ 0.024, sous-exposant tout le rendu d'un
-// facteur ~40 par rapport à la LUT CPU (Planck ⊗ CIE 1931, normalisée à Y=1 au
-// pic). Fix : p.planckNorm = exp(c2/(546·diskTempScaleK)) - 1, précalculé côté
-// hôte, ramène B(546, diskTempScaleK) à exactement 1 — même convention que le
-// CPU (planckColor(diskTempScaleK) ≈ Y=1), pour un kDiskGain/diskExposure
-// cohérent entre les deux moteurs.
+// The green reference (546 nm) does NOT give O(1) values in general - at the
+// peak of the disc (T ~ 7000 K), B(546,T) ~ 0.024, underexposing the whole
+// render by a factor ~40 relative to the CPU LUT (Planck ⊗ CIE 1931,
+// normalised to Y=1 at the peak). Fix: p.planckNorm =
+// exp(c2/(546·diskTempScaleK)) - 1, precomputed on the host, brings
+// B(546, diskTempScaleK) back to exactly 1 - the same convention as the CPU
+// (planckColor(diskTempScaleK) ≈ Y=1), for a kDiskGain/diskExposure consistent
+// between the two engines.
 __device__ __forceinline__ float dev_planckB(float lambda_nm, float T) {
     const float c2 = 1.43877688e7f;
     const float x  = c2 / (lambda_nm * fmaxf(T, 1.0f));
@@ -407,43 +408,43 @@ __device__ __forceinline__ float3 dev_planckRGB(float T, const GpuParams& p) {
                         dev_planckB(435.0f, T) * norm);
 }
 
-// --- Opacité chromatique (auto-absorption synchrotron, approximation) ---------
-// Un plasma synchrotron thermique n'absorbe pas la lumière de façon grise :
-// l'auto-absorption dépend de la fréquence (plus forte vers le bleu en régime
-// optiquement épais). Approximation à un seul indice spectral autour de la
-// référence verte (546 nm) : χ_λ/χ0 = (λref/λ)^s. s=0 restitue l'opacité grise
-// (comportement précédent, un seul χ pour les 3 canaux) ; s>0 rend le rouge
-// relativement plus transparent que le bleu, par analogie avec le
-// durcissement spectral de l'auto-absorption synchrotron.
+// --- Chromatic opacity (synchrotron self-absorption, approximation) ---------
+// A thermal synchrotron plasma does not absorb light in a grey way:
+// self-absorption depends on frequency (stronger towards the blue in the
+// optically thick regime). Approximation with a single spectral index around
+// the green reference (546 nm): χ_λ/χ0 = (λref/λ)^s. s=0 restores the grey
+// opacity (previous behaviour, a single χ for the 3 channels); s>0 makes the
+// red relatively more transparent than the blue, by analogy with the spectral
+// hardening of synchrotron self-absorption.
 __device__ __forceinline__ float3 dev_opacitySpectrum(const GpuParams& p) {
     const float s = (float)p.opacitySpectralIndex;
     return make_float3(__powf(546.0f / 700.0f, s), 1.0f, __powf(546.0f / 435.0f, s));
 }
 
 // =============================================================================
-//  Turbulence MHD anisotrope : approximation de tube de flux magnétique
-//  cisaillé par la rotation différentielle képlérienne.
+//  Anisotropic MHD turbulence: approximation of a magnetic flux tube sheared
+//  by the differential Keplerian rotation.
 //
-//  Un filament de plasma gelé dans le champ magnétique (théorème d'Alfvén,
-//  advection idéale MHD) est étiré par le cisaillement képlérien
-//  S(r) = -r dΩ/dr = (3/2)Ω(r). Le tenseur gradient de déformation d'un
-//  cisaillement simple (x,y) -> (x + γy, y) a pour valeurs propres
-//  (γ/2 ± √(1+(γ/2)²)) : après un temps τ (γ = Sτ), le rapport d'aspect
-//  résultant d'un blob initialement isotrope est √(1+(Sτ)²). C'est cette loi
-//  — pas un facteur ad hoc — qui pilote l'élongation azimutale des filaments
-//  ci-dessous : basse fréquence de bruit le long de l'écoulement (ê_φ, axe
-//  long) et haute fréquence en travers (axe court), aire du noyau conservée.
+//  A plasma filament frozen into the magnetic field (Alfven's theorem, ideal
+//  MHD advection) is stretched by the Keplerian shear
+//  S(r) = -r dΩ/dr = (3/2)Ω(r). The deformation gradient tensor of a simple
+//  shear (x,y) -> (x + γy, y) has eigenvalues (γ/2 ± √(1+(γ/2)²)): after a
+//  time τ (γ = Sτ), the resulting aspect ratio of an initially isotropic blob
+//  is √(1+(Sτ)²). It is this law - not an ad hoc factor - that drives the
+//  azimuthal elongation of the filaments below: a low noise frequency along
+//  the flow (ê_φ, long axis) and a high frequency across it (short axis), with
+//  the area of the kernel conserved.
 //
-//  La cohérence transverse (across-field) est étiquetée par un label de flux
-//  poloïdal ψ(r) = r^p (p = fluxPower ≈ 3/4, forme standard d'un champ
-//  poloïdal faible threading un tore d'accrétion — tores de Fishbone-Moncrief
-//  / De Villiers-Hawley-Krolik) : le bruit varie doucement le long des lignes
-//  de champ, approximant l'organisation en rubans/canaux de la MRI (instabilité
-//  magnétorotationnelle) observée dans les simulations GRMHD.
+//  The transverse (across-field) coherence is labelled by a poloidal flux
+//  label ψ(r) = r^p (p = fluxPower ≈ 3/4, the standard form of a weak poloidal
+//  field threading an accretion torus - Fishbone-Moncrief /
+//  De Villiers-Hawley-Krolik tori): the noise varies smoothly along the field
+//  lines, approximating the organisation into ribbons/channels of the MRI
+//  (magnetorotational instability) observed in GRMHD simulations.
 // =============================================================================
 __device__ __forceinline__ float dev_shearAspect(float r, const GpuParams& p) {
     const float Om     = (float)dev_orbitalOmega(r, p.M, p.a);
-    const float S      = 1.5f * Om;                                    // cisaillement képlérien
+    const float S      = 1.5f * Om;                                    // Keplerian shear
     const float OmPeak = (float)dev_orbitalOmega(p.diskPeakR, p.M, p.a);
     const float tau    = (float)p.shearWindup * (2.0f * (float)BH_PI) / fmaxf(OmPeak, 1e-6f);
     const float St     = (float)p.shearGain * S * tau;
@@ -454,26 +455,26 @@ __device__ float dev_mhdDensityFactor(double r, double sinT, double cosT, double
                                       const GpuParams& p) {
     const float rf = (float)r;
 
-    // Label de flux poloïdal (coordonnée "across-field", axe court du repère
-    // de cisaillement) : varie doucement en r, sert d'axe transverse.
+    // Poloidal flux label ("across-field" coordinate, short axis of the shear
+    // frame): varies smoothly in r, serves as the transverse axis.
     const float psi = __powf(fmaxf(rf, 1e-3f), (float)p.fluxPower);
 
-    // Coordonnée le long de l'écoulement (≈ ê_φ local) : arc azimutal
-    // co-tournant, pré-cisaillé de shearWindup tours orbitaux (au rayon de
-    // pic) — les rayons petits (Ω grand) accumulent davantage de cisaillement
-    // que les rayons grands : c'est la rotation différentielle elle-même qui
-    // enroule/étire le motif, pas une simple rotation rigide de bloc.
+    // Coordinate along the flow (≈ local ê_φ): co-rotating azimuthal arc,
+    // pre-sheared by shearWindup orbital turns (at the peak radius) - small
+    // radii (large Ω) accumulate more shear than large radii: it is the
+    // differential rotation itself that winds up/stretches the pattern, not a
+    // mere rigid rotation of the block.
     const float Om      = (float)dev_orbitalOmega(r, p.M, p.a);
     const float OmPeak  = (float)dev_orbitalOmega(p.diskPeakR, p.M, p.a);
     const float tauWind = (float)p.shearWindup * (2.0f * (float)BH_PI) / fmaxf(OmPeak, 1e-6f);
     const float phiShear = (float)phi - Om * ((float)p.animTime + tauWind);
     const float cyl = rf * (float)sinT;
-    const float sAlong = cyl * phiShear;                               // arc-length le long du flot
+    const float sAlong = cyl * phiShear;                               // arc length along the flow
 
     const float aspect = dev_shearAspect(rf, p);
     const float fr = (float)p.noiseFreq;
-    // Fréquence anisotrope : basse le long de l'écoulement (filaments longs et
-    // fins), élevée en travers — aire du noyau de bruit ~conservée (aspect × 1/aspect).
+    // Anisotropic frequency: low along the flow (long thin filaments), high
+    // across it - area of the noise kernel ~conserved (aspect × 1/aspect).
     const float nx = sAlong * (fr / aspect);
     const float ny = psi    * (fr * aspect);
     const float nz = (float)cosT * rf * fr + (float)p.noiseEvolution * (float)p.animTime;
@@ -489,39 +490,39 @@ __device__ float dev_mhdDensityFactor(double r, double sinT, double cosT, double
     return fil;
 }
 
-// --- Densité de gaz : enveloppe radiale × profil vertical gaussien × MHD -------
-// Géométrie volumétrique : demi-épaisseur H(r)=0.05 r, de l'ISCO à r=25 ;
-// filaments de plasma par turbulence MHD anisotrope (dev_mhdDensityFactor).
+// --- Gas density: radial envelope × Gaussian vertical profile × MHD ---------
+// Volumetric geometry: half-thickness H(r)=0.05 r, from the ISCO to r=25;
+// plasma filaments from the anisotropic MHD turbulence (dev_mhdDensityFactor).
 __device__ float dev_plasmaDensity(double r, double sinT, double cosT, double phi,
                                    const GpuParams& p) {
     const float rf = (float)r;
     if (rf <= (float)p.isco || rf >= 25.0f) return 0.0f;
 
-    const float H = 0.05f * rf;                       // demi-épaisseur hyperbolique
-    const float z = rf * (float)cosT;                 // hauteur sur le plan équatorial
+    const float H = 0.05f * rf;                       // hyperbolic half-thickness
+    const float z = rf * (float)cosT;                 // height above the equatorial plane
     const float vert = __expf(-(z * z) / (2.0f * H * H));
 
     const float ri    = (float)p.isco;
-    const float inner = dev_clampf((rf - ri) / (0.5f * ri), 0.0f, 1.0f);   // montée à l'ISCO
-    const float outer = dev_clampf((25.0f - rf) / 4.0f, 0.0f, 1.0f);       // extinction à r=25
+    const float inner = dev_clampf((rf - ri) / (0.5f * ri), 0.0f, 1.0f);   // rise at the ISCO
+    const float outer = dev_clampf((25.0f - rf) / 4.0f, 0.0f, 1.0f);       // extinction at r=25
     const float rad   = inner * outer * __powf(ri / rf, 0.5f);             // chute ~ r^{-1/2}
 
     const float fil = dev_mhdDensityFactor(r, sinT, cosT, phi, p);
     return vert * rad * fil;
 }
 
-// --- Backend procédural device de l'interface PlasmaState (cf. Plasma.hpp) ----
-// Miroir exact de Renderer::sampleProceduralPlasma() (CPU) : même interface,
-// même sémantique de validité (seuil 1e-4), mêmes formules d'orbite. Les deux
-// backends sont volontairement gardés structurellement parallèles — c'est la
-// divergence CPU/CUDA qui a produit les deux bugs physiques de cette session
-// (double comptage g⁴ côté CPU, calibration de luminance côté CUDA).
+// --- Device procedural backend of the PlasmaState interface (see Plasma.hpp) -
+// An exact mirror of Renderer::sampleProceduralPlasma() (CPU): same interface,
+// same validity semantics (threshold 1e-4), same orbit formulas. The two
+// backends are deliberately kept structurally parallel - it was the CPU/CUDA
+// divergence that produced the two physical bugs of this session (double
+// counting of g⁴ on the CPU side, luminance calibration on the CUDA side).
 //
-// PlasmaState est un POD à membres scalaires : son constructeur par défaut
-// implicite est utilisable en code device, la struct est donc partagée telle
-// quelle entre les deux backends (pas de duplication de définition).
+// PlasmaState is a POD with scalar members: its implicit default constructor
+// is usable in device code, so the struct is shared as such between the two
+// backends (no duplicated definition).
 //
-// B4 est ici aussi un champ JOUET (toroïdal) — pas une sortie GRMHD réelle.
+// B4 is here too a TOY field (toroidal) - not a real GRMHD output.
 __device__ PlasmaState dev_sampleProceduralPlasma(double r, double sinT, double cosT,
                                                    double phi, const GpuParams& p) {
     PlasmaState ps;
@@ -539,15 +540,15 @@ __device__ PlasmaState dev_sampleProceduralPlasma(double r, double sinT, double 
     ps.B4[0] = 0.0;
     ps.B4[1] = 0.0;
     ps.B4[2] = 0.0;
-    ps.B4[3] = Omega * ut;   // toy field, même direction que le flot
+    ps.B4[3] = Omega * ut;   // toy field, same direction as the flow
 
-    ps.Theta_e = 0.0;        // non peuplé avant l'étape 2 (prescription R-beta)
+    ps.Theta_e = 0.0;        // not populated before step 2 (R-beta prescription)
 
     return ps;
 }
 
 // =============================================================================
-//  Couleur : LUT de Planck, ciel procédural / texturé
+//  Colour: Planck LUT, procedural / textured sky
 // =============================================================================
 __device__ __forceinline__ double3 dev_planckColor(double T, const float3* lut, const GpuParams& p) {
     const double t = clampd(T, p.lutTmin, p.lutTmax);
@@ -615,8 +616,8 @@ __device__ double3 dev_skyColor(double dx, double dy, double dz, const float3* s
     return col;
 }
 
-// --- Position pseudo-cartésienne de Kerr (oblate sphéroïdale) ------------------
-// Sert au calcul du pas géométrique ds et n'altère pas la géodésique en BL.
+// --- Kerr pseudo-Cartesian position (oblate spheroidal) ---------------------
+// Serves to compute the geometric step ds and does not alter the geodesic in BL.
 __device__ __forceinline__ double3 dev_kerrCartesian(double r, double sinT, double cosT,
                                                      double phi, double a) {
     const double R = sqrt(r * r + a * a);
@@ -624,39 +625,42 @@ __device__ __forceinline__ double3 dev_kerrCartesian(double r, double sinT, doub
 }
 
 // =============================================================================
-//  Tracé arrière d'un rayon : RAYMARCHING VOLUMÉTRIQUE + transfert radiatif.
+//  Backward tracing of a ray: VOLUMETRIC RAYMARCHING + radiative transfer.
 //
-//  La géodésique RKF45 (double, Carter conservé) est intégrée pas à pas ; à
-//  chaque pas accepté tombant dans le volume du disque, on résout l'équation de
-//  transfert dI/dλ = j - χ I sur le segment. Le photon TRAVERSE le volume sans
-//  être interrompu (pas de break à la première intersection) ; on accumule
-//  l'émission en composition front-to-back jusqu'à saturation optique ou sortie.
+//  The RKF45 geodesic (double, Carter conserved) is integrated step by step; at
+//  each accepted step falling inside the volume of the disc, we solve the
+//  transfer equation dI/dλ = j - χ I over the segment. The photon CROSSES the
+//  volume without being interrupted (no break at the first intersection); we
+//  accumulate the emission in front-to-back composition until optical
+//  saturation or exit.
 // =============================================================================
 __device__ GSample dev_traceRay(const GPhoton& ph, const float3* lut, const float3* sky,
                                  const GpuParams& p) {
-    (void)lut;                                   // LUT non utilisée : couleur via Planck RVB direct
+    (void)lut;                                   // LUT unused: colour through direct RGB Planck
     GState y = ph.s;
     const double E = ph.E, Lz = ph.Lz, K0 = ph.K;
 
     const double rStop = p.rPlus * (1.0 + p.horizonMargin);
     const double atol = p.tolerance, rtol = p.tolerance;
 
-    // Constantes du transfert radiatif (unités du moteur). emit/abs = fonction
-    // source ; la densité s'annule dans S et ne pilote que la profondeur optique.
-    // diskOpacity ↑ rend la face avant optiquement épaisse → l'émission sature à la
-    // fonction source et les filaments restent contrastés dans la zone très brillante ;
-    // diskExposure module globalement la luminosité du disque (anti-saturation bleu).
-    const float kAbs       = (float)p.diskOpacity;                 // χ = kAbs · densité
+    // Constants of the radiative transfer (engine units). emit/abs = source
+    // function; the density cancels out in S and drives only the optical depth.
+    // diskOpacity ↑ makes the front face optically thick → the emission
+    // saturates at the source function and the filaments stay contrasted in the
+    // very bright zone; diskExposure globally modulates the brightness of the
+    // disc (anti-saturation of the blue).
+    const float kAbs       = (float)p.diskOpacity;                 // χ = kAbs · density
     const float kSrc       = (float)(p.diskGain * p.diskExposure); // j/χ = kSrc · g⁴ · Planck(T_obs)
-    const float marchStep  = 0.05f;                               // pas λ max imposé dans le volume
+    const float marchStep  = 0.05f;                               // maximum λ step imposed inside the volume
     const float3 chi       = dev_opacitySpectrum(p);               // χ_λ/χ0 par canal (R,G,B)
 
     double h = p.stepInitial;
     double maxDrift = 0.0;
 
-    // Accumulateurs du transfert radiatif (front-to-back), vectoriels : chaque
-    // canal a sa PROPRE transmittance (opacité chromatique, cf. dev_opacitySpectrum)
-    // — un vrai transfert radiatif multi-bande, pas un scalaire gris repeint en RVB.
+    // Accumulators of the radiative transfer (front-to-back), vectorial: each
+    // channel has its OWN transmittance (chromatic opacity, see
+    // dev_opacitySpectrum) - a true multi-band radiative transfer, not a grey
+    // scalar repainted in RGB.
     double3 Iacc  = make_double3(0.0, 0.0, 0.0);
     double3 trans = make_double3(1.0, 1.0, 1.0);
     bool    hitDisk = false, escaped = false, fellIn = false;
@@ -666,15 +670,15 @@ __device__ GSample dev_traceRay(const GPhoton& ph, const float3* lut, const floa
         const double r = y.r;
         double hMaxEff = clampd(0.3 * (r - p.rPlus), p.stepMin, p.stepMax);
 
-        // Raffinement du pas à l'approche / dans le volume du disque (|cosθ|<0.15
-        // et ISCO ≤ r ≤ 25) pour échantillonner finement la couche mince.
+        // Refinement of the step on approach to / inside the volume of the disc
+        // (|cosθ|<0.15 and ISCO ≤ r ≤ 25) to sample the thin layer finely.
         if (p.diskEnabled && r >= p.isco && r <= 25.0 && fabs(cos(y.theta)) < 0.15)
             hMaxEff = fmin(hMaxEff, (double)marchStep);
 
-        // Corridor de la sphère de photons : raffinement du pas quel que soit
-        // l'angle d'incidence (pas seulement dans le plan du disque), pour bien
-        // résoudre l'enroulement Δφ des rayons quasi-critiques — indispensable
-        // pour capturer les sous-anneaux n≥2,3 (photons faisant plusieurs tours).
+        // Corridor of the photon sphere: refinement of the step whatever the
+        // angle of incidence (not only in the plane of the disc), to resolve
+        // properly the winding Δφ of near-critical rays - indispensable for
+        // capturing the subrings n≥2,3 (photons making several turns).
         if (r <= p.photonRingRadius)
             hMaxEff = fmin(hMaxEff, p.photonRingStep);
 
@@ -693,7 +697,7 @@ __device__ GSample dev_traceRay(const GPhoton& ph, const float3* lut, const floa
 
         const GState yNew = y5;
 
-        // --- Échantillon volumétrique au milieu du segment -----------------------
+        // --- Volumetric sample at the middle of the segment ----------------------
         if (p.diskEnabled && (trans.x > 0.003 || trans.y > 0.003 || trans.z > 0.003)) {
             const double rm   = 0.5 * (y.r + yNew.r);
             const double thm  = 0.5 * (y.theta + yNew.theta);
@@ -703,7 +707,7 @@ __device__ GSample dev_traceRay(const GPhoton& ph, const float3* lut, const floa
 
             if (ps.valid) {
                 const float dens = (float)ps.rho;
-                // Longueur géométrique du segment (pseudo-cartésien de Kerr).
+                // Geometric length of the segment (Kerr pseudo-Cartesian).
                 const double3 c0 = dev_kerrCartesian(y.r, fmax(sin(y.theta), 1e-6),
                                                      cos(y.theta), y.phi, p.a);
                 const double3 c1 = dev_kerrCartesian(yNew.r, fmax(sin(yNew.theta), 1e-6),
@@ -718,15 +722,15 @@ __device__ GSample dev_traceRay(const GPhoton& ph, const float3* lut, const floa
                 g = dev_clampf(g, 0.02f, 8.0f);
                 const float Tobs = g * Tloc;
 
-                // Fonction source : Planck(T_obs) ⊗ beaming bolométrique g⁴.
+                // Source function: Planck(T_obs) ⊗ bolometric beaming g⁴.
                 const float g4 = g * g * g * g;
                 const float3 B = dev_planckRGB(Tobs, p);
                 const float sScale = kSrc * g4;
                 const float3 S = make_float3(sScale * B.x, sScale * B.y, sScale * B.z);
 
-                // Transfert radiatif MULTI-BANDE : profondeur optique et
-                // transmittance propres à chaque canal (χ_λ = kAbs·dens·ds·chi_λ),
-                // I_λ += trans_λ·S_λ·(1-e^{-dτ_λ}) ; trans_λ *= e^{-dτ_λ}.
+                // MULTI-BAND radiative transfer: optical depth and transmittance
+                // specific to each channel (χ_λ = kAbs·dens·ds·chi_λ),
+                // I_λ += trans_λ·S_λ·(1-e^{-dτ_λ}); trans_λ *= e^{-dτ_λ}.
                 const float dtauR = kAbs * dens * ds * chi.x;
                 const float dtauG = kAbs * dens * ds * chi.y;
                 const float dtauB = kAbs * dens * ds * chi.z;
@@ -748,29 +752,29 @@ __device__ GSample dev_traceRay(const GPhoton& ph, const float3* lut, const floa
         y = yNew;
         h = clampd(h * factor, p.stepMin, hMaxEff);
 
-        if (trans.x < 0.003 && trans.y < 0.003 && trans.z < 0.003) { break; }  // volume optiquement saturé
+        if (trans.x < 0.003 && trans.y < 0.003 && trans.z < 0.003) { break; }  // volume optically saturated
         if (y.r <= rStop)                 { fellIn = true; break; }
         if (y.r >= p.rObs && y.pr > 0.0)  { escaped = true; break; }
     }
 
-    // Budget de pas épuisé sans résolution (rayon quasi critique n≥2,3 encore en
-    // train de boucler) : NE PAS retourner un pixel noir arbitraire (terminaison
-    // prématurée) — on classe le rayon selon le sens de propagation radiale au
-    // moment de la coupure (p_r > 0 : en route vers l'échappement ; p_r < 0 : en
-    // route vers l'horizon), un compromis bien plus proche de la vraie solution
-    // qu'un artefact noir pour les sous-anneaux de photons.
+    // Step budget exhausted without resolution (a near-critical ray n≥2,3 still
+    // looping): do NOT return an arbitrary black pixel (premature
+    // termination) - we classify the ray according to the direction of radial
+    // propagation at the moment of the cut-off (p_r > 0: on its way to escape;
+    // p_r < 0: on its way to the horizon), a compromise far closer to the true
+    // solution than a black artefact for the photon subrings.
     if (!escaped && !fellIn && !hitDisk) {
         if (y.pr > 0.0) escaped = true; else fellIn = true;
     }
 
-    // --- Composition de l'arrière-plan derrière le volume résiduel ---------------
+    // --- Composition of the background behind the residual volume ---------------
     GSample s;
     s.drift = maxDrift;
     s.g = gRecord;
     s.hit = hitDisk ? 1 : (fellIn ? 2 : 0);
 
     double3 bg = make_double3(0.0, 0.0, 0.0);
-    if (escaped && (trans.x > 0.0 || trans.y > 0.0 || trans.z > 0.0)) {   // ciel visible derrière le volume
+    if (escaped && (trans.x > 0.0 || trans.y > 0.0 || trans.z > 0.0)) {   // sky visible behind the volume
         const double phiSky = y.phi + p.animAzimuth;
         const double st = sin(y.theta), ct = cos(y.theta);
         bg = dev_skyColor(st * cos(phiSky), st * sin(phiSky), ct, sky, p);
@@ -782,15 +786,15 @@ __device__ GSample dev_traceRay(const GPhoton& ph, const float3* lut, const floa
 }
 
 // =============================================================================
-//  Kernel : un thread = un pixel. Grille de base S×S (SSAA) + sur-échantillonnage
-//  ADAPTATIF ciblé sur les pixels de bord (frontière fond/horizon/disque), là où
-//  vivent les sous-anneaux de photons n≥2,3 : leur largeur en paramètre d'impact
-//  décroît exponentiellement (~e^{-2π} par tour supplémentaire, Gralla & Lupsasca
-//  2020), une grille SxS régulière ne les touche presque jamais. On ne paie le
-//  sur-échantillonnage que là où un vrai bord est détecté — coût quasi nul sur
-//  le reste de l'image (ciel, disque, horizon uniformes).
+//  Kernel: one thread = one pixel. Base S×S grid (SSAA) + ADAPTIVE
+//  supersampling targeted at the edge pixels (background/horizon/disc
+//  boundary), where the photon subrings n≥2,3 live: their width in impact
+//  parameter decreases exponentially (~e^{-2π} per additional turn, Gralla &
+//  Lupsasca 2020), and a regular SxS grid almost never touches them. We pay
+//  for the supersampling only where a real edge is detected - a near-zero cost
+//  over the rest of the image (uniform sky, disc, horizon).
 // =============================================================================
-constexpr int kMaxBaseSamples = 64;   // borne statique : S ≤ 8 (clampé côté hôte)
+constexpr int kMaxBaseSamples = 64;   // static bound: S ≤ 8 (clamped on the host side)
 
 __global__ void renderKernel(GpuParams p, const float3* lut, const float3* sky,
                              double3* fb, double* gOut, int* hitOut, double* carterOut,
@@ -801,8 +805,8 @@ __global__ void renderKernel(GpuParams p, const float3* lut, const float3* sky,
 
     const int S = p.S;
 
-    // --- 1) Grille de base S×S (SSAA classique) ; seul le type de contact (hit)
-    // est mémorisé par sous-échantillon, pour la détection de bord ci-dessous.
+    // --- 1) Base S×S grid (classical SSAA); only the type of contact (hit) is
+    // stored per subsample, for the edge detection below.
     int     baseHit[kMaxBaseSamples];
     double cg = 0.0, cdrift = 0.0;
     int chit = 0;
@@ -821,9 +825,9 @@ __global__ void renderKernel(GpuParams p, const float3* lut, const float3* sky,
         }
     }
 
-    // --- 2) Détection de bord : deux sous-échantillons voisins tombent dans des
-    // catégories différentes (fond / disque / horizon) => transition franche,
-    // signature du bord critique de l'ombre où se cachent les sous-anneaux.
+    // --- 2) Edge detection: two neighbouring subsamples fall into different
+    // categories (background / disc / horizon) => a sharp transition, the
+    // signature of the critical edge of the shadow where the subrings hide.
     bool edge = false;
     for (int sj = 0; sj < S && !edge; ++sj) {
         for (int si = 0; si < S && !edge; ++si) {
@@ -833,8 +837,8 @@ __global__ void renderKernel(GpuParams p, const float3* lut, const float3* sky,
         }
     }
 
-    // --- 3) Sur-échantillonnage additionnel, jitteré, UNIQUEMENT sur les pixels
-    // de bord : ES×ES rayons de plus, moyennés avec la grille de base.
+    // --- 3) Additional jittered supersampling, ONLY on the edge pixels:
+    // ES×ES more rays, averaged with the base grid.
     int nExtra = 0;
     if (edge && p.ringSupersample > 0) {
         const int ES = p.ringSupersample;
@@ -863,26 +867,26 @@ __global__ void renderKernel(GpuParams p, const float3* lut, const float3* sky,
 }  // namespace cuda_detail
 
 // =============================================================================
-//  Hôte : Renderer::renderGPU — prépare la scène, lance le kernel par bandes,
-//  rapatrie l'image HDR linéaire et les cartes scientifiques.
+//  Host: Renderer::renderGPU - prepares the scene, launches the kernel in
+//  bands, brings back the linear HDR image and the scientific maps.
 // =============================================================================
 RenderResult Renderer::renderGPU() const {
     using namespace cuda_detail;
     const int W = cfg_.width, H = cfg_.height;
 
-    // --- Paramètres de la scène --------------------------------------------------
+    // --- Scene parameters --------------------------------------------------------
     GpuParams p;
     p.M = bh_.mass();  p.a = bh_.spin();
     p.W = W;  p.H = H;
-    // p.S borne à 8 : le noyau mémorise S² catégories de contact par thread
-    // dans un tableau local de taille statique (kMaxBaseSamples = 64) pour la
-    // détection de bord (cf. renderKernel) — au-delà, utiliser plutôt
-    // ringSupersample pour affiner davantage les pixels de bord détectés.
+    // p.S bounded to 8: the kernel stores S² contact categories per thread in a
+    // local array of static size (kMaxBaseSamples = 64) for the edge detection
+    // (see renderKernel) - beyond that, use ringSupersample instead to refine
+    // the detected edge pixels further.
     {
         const int sReq = (cfg_.samples < 1) ? 1 : cfg_.samples;
         p.S = (sReq > 8) ? 8 : sReq;
         if (sReq > 8)
-            std::fprintf(stderr, "  [GPU] samples=%d borné à 8 (utiliser ringSupersample pour la finesse des sous-anneaux)\n", sReq);
+            std::fprintf(stderr, "  [GPU] samples=%d bounded to 8 (use ringSupersample for the fineness of the subrings)\n", sReq);
     }
     p.exposure = cfg_.exposure;
 
@@ -899,8 +903,8 @@ RenderResult Renderer::renderGPU() const {
     p.isco = isco_;  p.diskOuter = cfg_.diskOuter;
     p.diskShapeMax = diskShapeMax_;  p.diskTempScaleK = cfg_.diskTempScaleK;
     p.diskPeakR = diskPeakR_;  p.diskGain = 5.0;   // kDiskGain (cf. Renderer.cpp)
-    // Calibration de dev_planckB : ramène B(546nm, diskTempScaleK) à 1, même
-    // convention de luminance que la LUT CPU (cf. commentaire de dev_planckRGB).
+    // Calibration of dev_planckB: brings B(546nm, diskTempScaleK) back to 1, the
+    // same luminance convention as the CPU LUT (see the dev_planckRGB comment).
     {
         const double c2 = 1.43877688e7;
         const double x = c2 / (546.0 * cfg_.diskTempScaleK);
@@ -920,16 +924,16 @@ RenderResult Renderer::renderGPU() const {
     p.tolerance = cfg_.tolerance;  p.stepInitial = cfg_.stepInitial;
     p.stepMax = cfg_.stepMax;  p.stepMin = cfg_.stepMin;
     p.horizonMargin = cfg_.horizonMargin;  p.rPlus = rPlus_;  p.safety = 0.9;
-    // Budget de pas dédié au GPU (gpuMaxSteps), plus généreux que le défaut CPU :
-    // les rayons quasi critiques (sous-anneaux n≥2,3) ont besoin de beaucoup plus
-    // de pas pour boucler plusieurs fois autour de la sphère de photons sans
-    // terminaison prématurée (cf. dev_traceRay). Seuls CES rayons consomment
-    // vraiment ce budget élargi (la grande majorité — fond, disque, horizon
-    // direct — termine tôt, budget ou pas) ; en revanche le raffinement du PAS
-    // dans le corridor r ≤ photonRingRadius (dev_traceRay) est, lui, payé par
-    // TOUT rayon qui traverse cette zone (pas seulement les quasi-critiques) —
-    // c'est le vrai coût GPU de cette fonctionnalité. Si le temps de rendu
-    // explose, relâcher photonRingStep (ex. 0.01 -> 0.03-0.05) en premier.
+    // Step budget dedicated to the GPU (gpuMaxSteps), more generous than the CPU
+    // default: the near-critical rays (subrings n≥2,3) need far more steps to
+    // loop several times around the photon sphere without premature termination
+    // (see dev_traceRay). Only THOSE rays really consume this enlarged budget
+    // (the great majority - background, disc, direct horizon - terminates
+    // early, budget or no budget); the refinement of the STEP inside the
+    // corridor r ≤ photonRingRadius (dev_traceRay), on the other hand, is paid
+    // for by EVERY ray that crosses this zone (not only the near-critical
+    // ones) - that is the real GPU cost of this feature. If the render time
+    // explodes, relax photonRingStep (e.g. 0.01 -> 0.03-0.05) first.
     p.maxSteps = (cfg_.gpuMaxSteps > 0) ? cfg_.gpuMaxSteps : cfg_.maxSteps;
 
     p.photonRingRadius = cfg_.photonRingRadius;
@@ -942,7 +946,7 @@ RenderResult Renderer::renderGPU() const {
     p.starDensity = cfg_.starDensity;  p.starBrightness = cfg_.starBrightness;
     p.animTime = animTime_;  p.animAzimuth = animAzimuth_;
 
-    // --- Table de permutation de Perlin (régénérée à l'identique du CPU) ---------
+    // --- Perlin permutation table (regenerated identically to the CPU) ----------
     {
         int perm[256];
         for (int i = 0; i < 256; ++i) perm[i] = i;
@@ -975,7 +979,7 @@ RenderResult Renderer::renderGPU() const {
         CUDA_CHECK(cudaMemcpy(d_sky, skyHost.data(), skyHost.size() * sizeof(float3), cudaMemcpyHostToDevice));
     }
 
-    // --- Tampons de sortie sur le GPU --------------------------------------------
+    // --- Output buffers on the GPU -----------------------------------------------
     const size_t N = (size_t)W * H;
     double3* d_fb = nullptr;  double* d_g = nullptr;  int* d_hit = nullptr;  double* d_carter = nullptr;
     CUDA_CHECK(cudaMalloc(&d_fb,     N * sizeof(double3)));
@@ -983,7 +987,8 @@ RenderResult Renderer::renderGPU() const {
     CUDA_CHECK(cudaMalloc(&d_hit,    N * sizeof(int)));
     CUDA_CHECK(cudaMalloc(&d_carter, N * sizeof(double)));
 
-    // --- Lancement par bandes horizontales (retour de progression) ---------------
+    // --- Launch in horizontal bands (progress feedback) --------------------------
+
     const dim3 block(16, 16);
     const int bandRows = 64;
     for (int jStart = 0; jStart < H; jStart += bandRows) {

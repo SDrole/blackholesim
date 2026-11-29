@@ -3,61 +3,61 @@
 namespace grmhd {
 
 // -----------------------------------------------------------------------------
-// ORACLE INDÉPENDANT — solution EXACTE du problème de Riemann SRHD 1D
-// (gaz parfait Γ-law, vitesses purement normales).
+// INDEPENDENT ORACLE - EXACT solution of the 1D SRHD Riemann problem
+// (ideal Γ-law gas, purely normal velocities).
 //
-// Rôle : fournir une vérité de référence pour valider le solveur numérique,
-// SANS partager ni son algèbre ni son algorithme. Le solveur numérique fait
-// volumes finis + HLLE + PLM ; cet oracle fait ondes exactes + recherche de
-// racine sur la pression du contact. Aucun code commun hormis l'EOS triviale.
+// Role: to provide a reference truth for validating the numerical solver,
+// WITHOUT sharing either its algebra or its algorithm. The numerical solver
+// does finite volumes + HLLE + PLM; this oracle does exact waves + a root
+// search on the contact pressure. No common code apart from the trivial EOS.
 //
-// Structure de la solution (classique) : deux ondes non linéaires (choc ou
-// détente) séparées par une discontinuité de contact. On cherche p* tel que
-// la vitesse derrière l'onde gauche égale celle derrière l'onde droite :
+// Structure of the solution (classical): two non-linear waves (shock or
+// rarefaction) separated by a contact discontinuity. We look for p* such that
+// the velocity behind the left wave equals the one behind the right wave:
 //        v_L(p*) = v_R(p*)
 //
-// * DÉTENTE : forme CLOSE, obtenue par intégration analytique de
+// * RAREFACTION: CLOSED form, obtained by analytic integration of
 //        dv/(1-v²) = sign · dp/(ρ h c_s)
-//   le long de l'isentrope. Pour une Γ-law on montre (dérivation détaillée
-//   dans le .cpp) que dp/(ρhc_s) = 2 dc_s/(Γ-1-c_s²), d'où
+//   along the isentrope. For a Γ-law one shows (detailed derivation in the
+//   .cpp) that dp/(ρhc_s) = 2 dc_s/(Γ-1-c_s²), hence
 //        (1+v)/(1-v) = [(1+v_K)/(1-v_K)] · exp(2·sign·[g(c_s) - g(c_K)])
 //        g(c) = (1/√(Γ-1)) · ln[(√(Γ-1)+c)/(√(Γ-1)-c)]
-//   Cette forme est exacte à la précision machine : le terme « EXACT » est
-//   donc justifié, sans erreur de quadrature résiduelle.
-//   Une variante RK4 paramétrable est conservée UNIQUEMENT comme
-//   contre-vérification indépendante (deux dérivations distinctes doivent
-//   converger l'une vers l'autre — étude de convergence dans les tests).
+//   This form is exact to machine precision: the word "EXACT" is therefore
+//   justified, with no residual quadrature error.
+//   A parameterisable RK4 variant is kept ONLY as an independent
+//   cross-check (two distinct derivations must converge towards each other
+//   - convergence study in the tests).
 //
-// * CHOC : conditions de Rankine-Hugoniot relativistes via l'adiabatique de
-//   Taub. ⚠️ FLUX DE MASSE SIGNÉ : le flux de masse propre j = ±√[(p₂-p₁)/
-//   (h₁/ρ₁ - h₂/ρ₂)] porte le signe de la FAMILLE (- à gauche, + à droite).
-//   N'en prendre que le module revient à appliquer la relation de saut de
-//   l'onde droite aux deux familles — l'erreur est invisible sur un tube à
-//   choc classique (dont l'onde gauche est une détente) mais rend FAUX tout
-//   problème à deux chocs. Test de non-régression : une collision frontale
-//   symétrique doit donner v* = 0 EXACTEMENT.
+// * SHOCK: relativistic Rankine-Hugoniot conditions through the Taub
+//   adiabat. SIGNED MASS FLUX: the proper mass flux j = ±√[(p₂-p₁)/
+//   (h₁/ρ₁ - h₂/ρ₂)] carries the sign of the FAMILY (- on the left, + on the
+//   right). Taking only its modulus amounts to applying the jump relation of
+//   the right wave to both families - the error is invisible on a classical
+//   shock tube (whose left wave is a rarefaction) but makes any two-shock
+//   problem WRONG. Non-regression test: a symmetric head-on collision must
+//   give v* = 0 EXACTLY.
 //        h² - h_K² = (h/ρ + h_K/ρ_K)(p - p_K)
-//   résolue pour h (donc ρ), puis flux de masse propre et vitesse post-choc.
-//   ⚠️ Les relations de saut sont VÉRIFIÉES NUMÉRIQUEMENT dans les tests
-//   (continuité de ρWu^x, T^xx, T^{0x} à travers le choc) : si une formule
-//   était mal transcrite, le test échoue. L'oracle ne s'auto-certifie pas.
+//   solved for h (hence ρ), then proper mass flux and post-shock velocity.
+//   The jump relations are VERIFIED NUMERICALLY in the tests
+//   (continuity of ρWu^x, T^xx, T^{0x} across the shock): if a formula were
+//   mis-transcribed, the test fails. The oracle does not self-certify.
 // -----------------------------------------------------------------------------
 
 struct RiemannState {
     double rho = 0.0;
     double p   = 0.0;
-    double v   = 0.0;    // vitesse normale (x)
+    double v   = 0.0;    // normal velocity (x)
+
 };
 
-// Cause d'échec. `ok == false` doit toujours s'accompagner d'une cause : un
-// oracle qui échoue sans dire pourquoi est aussi inexploitable qu'un oracle
-// qui ment.
+// Cause of failure. `ok == false` must always come with a cause: an oracle
+// that fails without saying why is as unusable as an oracle that lies.
 enum class RiemannFailure {
     None = 0,
-    InvalidInput,      // ρ ≤ 0, p < 0, |v| ≥ 1, entrée non finie
-    VacuumFormed,      // hors domaine : double détente créant du vide
-    NoBracket,         // impossible d'encadrer la racine
-    NotConverged       // encadrée mais non résolue à la tolérance
+    InvalidInput,      // ρ ≤ 0, p < 0, |v| ≥ 1, non-finite input
+    VacuumFormed,      // outside the domain: double rarefaction creating vacuum
+    NoBracket,         // impossible to bracket the root
+    NotConverged       // bracketed but not solved to the tolerance
 };
 
 const char* toString(RiemannFailure f);
@@ -65,81 +65,82 @@ const char* toString(RiemannFailure f);
 struct ExactRiemannSolution {
     bool   ok      = false;
     RiemannFailure failure = RiemannFailure::None;
-    double pStar   = 0.0;   // pression au contact
-    double vStar   = 0.0;   // vitesse du contact
-    double rhoStarL = 0.0;  // densité à gauche du contact
-    double rhoStarR = 0.0;  // densité à droite du contact
+    double pStar   = 0.0;   // pressure at the contact
+    double vStar   = 0.0;   // velocity of the contact
+    double rhoStarL = 0.0;  // density to the left of the contact
+    double rhoStarR = 0.0;  // density to the right of the contact
     int    iterations = 0;
     double residual = 0.0;
 };
 
 // -----------------------------------------------------------------------------
-// DOMAINE DE VALIDITÉ de solveExactRiemannSRHD
+// DOMAIN OF VALIDITY of solveExactRiemannSRHD
 // -----------------------------------------------------------------------------
-// COUVERT : détente/choc à gauche × détente/choc à droite, tant qu'une région
-// intermédiaire de pression STRICTEMENT POSITIVE existe.
+// COVERED: rarefaction/shock on the left × rarefaction/shock on the right, as
+// long as an intermediate region of STRICTLY POSITIVE pressure exists.
 //
-// NON COUVERT : formation de VIDE. Deux états qui s'éloignent assez vite pour
-// que les deux éventails de détente ne puissent plus se rejoindre créent une
-// région de vide entre eux ; la structure de la solution change (il n'y a plus
-// de discontinuité de contact) et l'équation v_L(p*) = v_R(p*) n'a plus de
-// racine. Ce cas est DÉTECTÉ et REJETÉ (`ok=false`, `VacuumFormed`), jamais
-// approximé.
+// NOT COVERED: VACUUM formation. Two states receding fast enough that the two
+// rarefaction fans can no longer meet create a region of vacuum between them;
+// the structure of the solution changes (there is no longer a contact
+// discontinuity) and the equation v_L(p*) = v_R(p*) has no root any more.
+// This case is DETECTED and REJECTED (`ok=false`, `VacuumFormed`), never
+// approximated.
 //
-// CRITÈRE DE VIDE (exact, dérivé de l'invariant de Riemann utilisé ci-dessus,
-// donc cohérent avec la branche détente par construction). En intégrant
+// VACUUM CRITERION (exact, derived from the Riemann invariant used above, so
+// consistent with the rarefaction branch by construction). Integrating
 //   artanh(v) = artanh(v_K) + sign·[g(c_s) - g(c_K)]
-// jusqu'à c_s → 0 (pression nulle), l'état gauche atteint au plus
-//   v_L^vac = tanh[artanh(v_L) + g(c_L)]     (il accélère vers +x)
-// et l'état droit au moins
-//   v_R^vac = tanh[artanh(v_R) - g(c_R)]     (il accélère vers -x)
-// Les éventails se rejoignent tant que v_L^vac > v_R^vac. Le vide apparaît donc
-// ssi
+// down to c_s → 0 (zero pressure), the left state reaches at most
+//   v_L^vac = tanh[artanh(v_L) + g(c_L)]     (it accelerates towards +x)
+// and the right state at least
+//   v_R^vac = tanh[artanh(v_R) - g(c_R)]     (it accelerates towards -x)
+// The fans still meet as long as v_L^vac > v_R^vac. Vacuum therefore appears
+// iff
 //        artanh(v_R) - artanh(v_L)  ≥  g(c_L) + g(c_R)
-// où g(c) = (2/√(Γ-1))·artanh(c/√(Γ-1)).
+// where g(c) = (2/√(Γ-1))·artanh(c/√(Γ-1)).
 //
-// CONTRÔLE INDÉPENDANT — limite newtonienne. Quand c → 0,
-// g(c) = (2/√(Γ-1))·artanh(c/√(Γ-1)) → 2c/(Γ-1), et artanh(v) → v, donc le
-// critère redonne  v_R - v_L ≥ 2(c_L + c_R)/(Γ-1) : exactement la condition de
-// vide classique (Toro, « Riemann Solvers and Numerical Methods », §4.6).
-// Cette limite est VÉRIFIÉE NUMÉRIQUEMENT dans les tests, elle n'est pas
-// seulement affirmée ici.
+// INDEPENDENT CHECK - Newtonian limit. When c → 0,
+// g(c) = (2/√(Γ-1))·artanh(c/√(Γ-1)) → 2c/(Γ-1), and artanh(v) → v, so the
+// criterion gives back  v_R - v_L ≥ 2(c_L + c_R)/(Γ-1): exactly the classical
+// vacuum condition (Toro, "Riemann Solvers and Numerical Methods", §4.6).
+// This limit is VERIFIED NUMERICALLY in the tests, it is not merely asserted
+// here.
 // -----------------------------------------------------------------------------
 
-// Vrai si (L, R) forme du vide. Exposé pour être testé indépendamment du
-// solveur (et pour que la limite newtonienne soit vérifiable).
+// True if (L, R) forms vacuum. Exposed so that it can be tested independently
+// of the solver (and so that the Newtonian limit is checkable).
 bool riemannVacuumForms(const RiemannState& L, const RiemannState& R, double gamma);
 
-// Résout le problème de Riemann. gamma = indice adiabatique.
+// Solves the Riemann problem. gamma = adiabatic index.
 ExactRiemannSolution solveExactRiemannSRHD(const RiemannState& L,
                                            const RiemannState& R,
                                            double gamma);
 
-// Échantillonne la solution auto-similaire au point xi = (x - x0)/t.
-// Renvoie l'état (rho, p, v) exact en ce point.
+// Samples the self-similar solution at the point xi = (x - x0)/t.
+// Returns the exact state (rho, p, v) there.
 RiemannState sampleExactRiemannSRHD(const ExactRiemannSolution& sol,
                                     const RiemannState& L, const RiemannState& R,
                                     double gamma, double xi);
 
-// Exposé pour les tests de vérification des relations de saut :
-// état post-choc et vitesse du choc, pour une onde se propageant dans l'état
-// `pre` vers une pression `pPost`. `sign` = -1 pour l'onde gauche, +1 droite.
+// Exposed for the tests that verify the jump relations:
+// post-shock state and shock speed, for a wave propagating into the state
+// `pre` towards a pressure `pPost`. `sign` = -1 for the left wave, +1 right.
 struct ShockResult {
     bool ok = false;
     double rhoPost = 0.0, vPost = 0.0, shockSpeed = 0.0;
 };
 ShockResult shockBranch(const RiemannState& pre, double pPost, double gamma, int sign);
 
-// --- Exposés pour l'étude de convergence de l'oracle lui-même ----------------
-// Forme close (celle réellement utilisée par le solveur).
+// --- Exposed for the convergence study of the oracle itself -----------------
+// Closed form (the one actually used by the solver).
 double rarefactionVelocityAnalytic(const RiemannState& pre, double pPost,
                                    double gamma, int sign);
-// Quadrature RK4 à N pas — sert UNIQUEMENT à vérifier que la forme close est
-// bien la limite de l'intégration numérique quand N -> ∞.
+// RK4 quadrature with N steps - serves ONLY to check that the closed form is
+// indeed the limit of the numerical integration as N -> ∞.
 double rarefactionVelocityRK4(const RiemannState& pre, double pPost,
                               double gamma, int sign, int N);
-// Compteur de déclenchements du garde-fou de vitesse dans la quadrature.
-// Doit rester à 0 : aucun test ne doit passer grâce à un clamp.
+// Counter of velocity-guard triggers inside the quadrature.
+// Must stay at 0: no test may pass thanks to a clamp.
+
 long long rarefactionClampHits();
 void resetRarefactionClampHits();
 

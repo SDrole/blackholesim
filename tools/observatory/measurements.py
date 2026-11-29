@@ -6,30 +6,30 @@ import re
 
 NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 FIELDS = re.compile(r"([^\s=]+)\s*=\s*(" + NUMBER + r"(?:," + NUMBER + r")*)(?=\s|$)")
-REGIONS = {"core": "Cœur", "surface": "Surface", "atmosphere": "Atmosphère"}
+REGIONS = {"core": "Core", "surface": "Surface", "atmosphere": "Atmosphere"}
 LABEL = {
-    "poloidal": "Énergie poloïdale / initiale", "toroidal": "Énergie toroïdale / poloïdale initiale",
-    "Qtheta": "Cellules par longueur d’onde MRI", "div": "Divergence maximale du champ",
-    "rho_mean": "Densité moyenne", "p_mean": "Pression moyenne", "B_rms": "Champ magnétique RMS",
-    "paired_rho_L1": "Écart relatif de densité", "paired_p_L1": "Écart relatif de pression",
-    "paired_velocity_rms": "Écart RMS de vitesse / c", "paired_B_L2": "Écart relatif du champ",
-    "steps": "Pas acceptés", "rho_L1": "Erreur relative de densité", "p_L1": "Erreur relative de pression",
-    "ur_L1": "Erreur relative de vitesse radiale", "Mdot_Linf": "Erreur maximale du débit",
-    "Mdot_spread": "Dispersion radiale du débit", "r_peak": "Rayon du maximum de pression [M]",
-    "theta_peak": "Angle du maximum [rad]", "mass_residual": "Résidu de masse / M₀",
-    "energy_residual": "Résidu énergétique / M₀c²", "floors": "Planchers thermiques",
-    "repairs": "Réparations d’inversion", "floor_E/M0": "Énergie des planchers / M₀c²",
-    "repair_E/M0": "Énergie des réparations / M₀c²", "added_E/M0": "Énergie ajoutée / M₀c²",
-    "boundary_E/M0": "Énergie des frontières / M₀c²", "cells": "Cellules", "mode_gain": "Amplitude / graine",
-    "peak_gain": "Amplification maximale", "density_floors": "Planchers de densité",
-    "thermal_floors": "Planchers thermiques", "W_caps": "Plafonds de Lorentz", "sigma_caps": "Plafonds de magnétisation",
+    "poloidal": "Poloidal energy / initial", "toroidal": "Toroidal energy / initial poloidal",
+    "Qtheta": "Cells per MRI wavelength", "div": "Maximum field divergence",
+    "rho_mean": "Mean density", "p_mean": "Mean pressure", "B_rms": "RMS magnetic field",
+    "paired_rho_L1": "Relative density deviation", "paired_p_L1": "Relative pressure deviation",
+    "paired_velocity_rms": "RMS velocity deviation / c", "paired_B_L2": "Relative field deviation",
+    "steps": "Accepted steps", "rho_L1": "Relative density error", "p_L1": "Relative pressure error",
+    "ur_L1": "Relative radial velocity error", "Mdot_Linf": "Maximum rate error",
+    "Mdot_spread": "Radial spread of the rate", "r_peak": "Radius of the pressure maximum [M]",
+    "theta_peak": "Angle of the maximum [rad]", "mass_residual": "Mass residual / M₀",
+    "energy_residual": "Energy residual / M₀c²", "floors": "Thermal floors",
+    "repairs": "Inversion repairs", "floor_E/M0": "Floor energy / M₀c²",
+    "repair_E/M0": "Repair energy / M₀c²", "added_E/M0": "Added energy / M₀c²",
+    "boundary_E/M0": "Boundary energy / M₀c²", "cells": "Cells", "mode_gain": "Amplitude / seed",
+    "peak_gain": "Maximum amplification", "density_floors": "Density floors",
+    "thermal_floors": "Thermal floors", "W_caps": "Lorentz ceilings", "sigma_caps": "Magnetisation ceilings",
 }
 LIMITS = {
-    "paired_rho_L1": "Cœur < 1 %", "paired_p_L1": "Cœur < 1 %",
-    "paired_velocity_rms": "Cœur < 0,001 c", "paired_B_L2": "Diagnostic comparatif",
-    "rho_mean": "Unités de densité du tore, moyenne en volume propre",
-    "p_mean": "Unités du code, moyenne en volume propre", "B_rms": "Champ eulérien RMS en volume propre",
-    "Qtheta": "Indicateur de résolution initiale",
+    "paired_rho_L1": "Core < 1 %", "paired_p_L1": "Core < 1 %",
+    "paired_velocity_rms": "Core < 0.001 c", "paired_B_L2": "Comparative diagnostic",
+    "rho_mean": "Torus density units, averaged over proper volume",
+    "p_mean": "Code units, averaged over proper volume", "B_rms": "RMS Eulerian field over proper volume",
+    "Qtheta": "Initial resolution indicator",
 }
 
 
@@ -41,7 +41,7 @@ def number(value):
 
 class Record:
     def __init__(self):
-        self.status = "En attente"
+        self.status = "Pending"
         self.start = self.finish = None
         self.lines = []
         self.checks = []
@@ -78,7 +78,7 @@ class Record:
                     if metric in ("repairs","floors","density_floors","W_caps","sigma_caps") and v>0 and key not in self.activations:
                         self.activations.add(key)
                         self.checks.append(("Activation",f"{number(self.x)} {self.axis} · {self.grid} · {zone} · "
-                                            f"{LABEL.get(metric,metric)} · premier cumul observé {number(v)}"))
+                                            f"{LABEL.get(metric,metric)} · first cumulative value observed {number(v)}"))
             return
         check = re.match(r"\s*\[([^\]]+)\]\s*(.*)", line)
         if check:

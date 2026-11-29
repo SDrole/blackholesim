@@ -516,6 +516,56 @@ double divergenceScale(const ModeTorus& setup, const FiniteVolumeMHD& run) {
     return scale;
 }
 
+// Diagnostics only: neither function below touches the evolution. They answer
+// the two questions the end-of-run audit cannot. First, WHEN an invariant
+// breaks: a run that reports its counters only at the end can say that
+// contamination appeared somewhere inside a 160 M interval, which is not
+// actionable. Second, WHERE in radius the limiter fires: a horizon-penetrating
+// domain legitimately floors the funnel, and the measurement is only void if
+// that activity reaches the measured bands.
+struct CoreCounts {
+    long long floors = 0, repairs = 0;
+};
+
+CoreCounts coreCounts(const ModeTorus& setup, const FiniteVolumeMHD& run) {
+    CoreCounts c{};
+    for (int j = 0; j < setup.g.nt; ++j) for (int i = 0; i < setup.g.nr; ++i) {
+        // Same core mask as audit(): the analytic density, so that the regions
+        // never move with the solution.
+        if (setup.torus.density(setup.radius(i), setup.colatitude(j)) < .2) continue;
+        const auto& e = run.thermalCounts(i, j);
+        c.floors += e.floors;
+        c.repairs += e.repairs;
+    }
+    return c;
+}
+
+void limiterExtent(const ModeTorus& setup, const FiniteVolumeMHD& run,
+                   double measureLo, double measureHi) {
+    long long floors = 0, repairs = 0, floorsInner = 0, floorsBands = 0,
+              repairsBands = 0;
+    double rMin = 0, rMax = 0;
+    for (int j = 0; j < setup.g.nt; ++j) for (int i = 0; i < setup.g.nr; ++i) {
+        const auto& e = run.thermalCounts(i, j);
+        if (e.floors == 0 && e.repairs == 0) continue;
+        const double r = setup.radius(i);
+        floors += e.floors;
+        repairs += e.repairs;
+        if (r < 4) floorsInner += e.floors;
+        if (r >= measureLo && r <= measureHi) {
+            floorsBands += e.floors;
+            repairsBands += e.repairs;
+        }
+        if (rMin == 0 || r < rMin) rMin = r;
+        if (r > rMax) rMax = r;
+    }
+    std::cout << "@limiter_radial floors=" << floors << " repairs=" << repairs
+              << " r_min=" << rMin << " r_max=" << rMax
+              << " floors_below_r4=" << floorsInner
+              << " floors_in_bands=" << floorsBands
+              << " repairs_in_bands=" << repairsBands << "\n";
+}
+
 void audit(const ModeTorus& setup, const FiniteVolumeMHD& run, double mass0,
            double energy0, const LimitCounts& start, double divScale) {
     std::array<Region, 3> zones{};
@@ -701,6 +751,23 @@ int run(const Options& opt) {
             twin.step(dt);
         }
         for (auto& ring : rings) sample(ring, solver, twin, solver.time());
+        if (opt.verbose) {
+            // One line per sample, so that a precondition failure carries the
+            // time at which it first appeared.
+            const auto core = coreCounts(setup, solver);
+            const auto now = solver.counts();
+            std::cout << "@invariant t=" << solver.time()
+                      << " core_floors=" << core.floors
+                      << " core_repairs=" << core.repairs
+                      << " rho=" << now.density
+                      << " W=" << now.lorentz
+                      << " sigma=" << now.sigma
+                      << " added_E/M0=" << (now.energyAdded - counts0.energyAdded) / m0
+                      << " div_relative="
+                      << (divScale > 0 ? solver.peakDivergence() / divScale
+                                       : solver.peakDivergence())
+                      << '\n' << std::flush;
+        }
         if (liveDiagnostics()) {
             std::ostringstream line;
             line << "@step grid=" << opt.nr << 'x' << opt.nt << " x=" << solver.time()
@@ -792,6 +859,7 @@ int run(const Options& opt) {
                   << " outer_error=" << outerError << "\n";
         if (opt.measure && !(middleError < opt.tolerance)) ok = false;
     }
+    if (opt.verbose) limiterExtent(setup, solver, opt.measureLo, opt.measureHi);
     audit(setup, solver, m0, e0, counts0, divScale);
     std::cout << "seconds=" << seconds << " verdict=" << (ok ? "pass" : "fail") << "\n";
     return ok ? 0 : 1;

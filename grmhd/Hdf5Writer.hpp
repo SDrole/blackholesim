@@ -5,34 +5,34 @@
 namespace grmhd {
 
 // -----------------------------------------------------------------------------
-// Writer HDF5 minimal — dette de la roadmap arrivant à échéance en S3.
+// Minimal HDF5 writer - a roadmap debt falling due at S3.
 //
-// Objectif à ce stade : que l'INFRASTRUCTURE de sérialisation fonctionne et
-// soit testée, pas produire un snapshot GRMHD complet (qui n'aurait aucun
-// sens : il n'y a ni champ magnétique ni métrique courbe avant S5/S4).
+// Goal at this stage: that the serialisation INFRASTRUCTURE works and is
+// tested, not to produce a complete GRMHD snapshot (which would make no
+// sense: there is neither a magnetic field nor a curved metric before S5/S4).
 //
 // ---- ORIENTATION VERS LE CONTRAT iharm/HARM ---------------------------------
-// Les noms de datasets suivent la convention iharm (`prims/RHO`, `prims/UU`,
-// `prims/U1..U3`) afin que le lecteur de S4 n'ait pas à gérer deux schémas.
+// The dataset names follow the iharm convention (`prims/RHO`, `prims/UU`,
+// `prims/U1..U3`) so that the S4 reader does not have to handle two schemas.
 //
-// ⚠️ CHAMPS DÉLIBÉRÉMENT ABSENTS À CE STADE — documentés comme absents plutôt
-// qu'inventés avec des valeurs factices (règle : ne pas fabriquer de données) :
-//   * `prims/B1..B3`  : pas de champ magnétique avant S5.
-//   * métrique / grille FMKS, spin `a`, lapse, shift : espace de Minkowski ici,
-//     il n'y a pas de métrique courbe à écrire.
-//   * `t` est écrit, mais c'est un temps de Minkowski, pas un temps de
-//     coordonnée de Kerr-Schild.
-// L'attribut `bhsim_stage` = "S3-SRHD-flat" marque explicitement le niveau de
-// complétude du fichier, pour qu'un lecteur ne le confonde jamais avec un vrai
-// snapshot GRMHD.
+// FIELDS DELIBERATELY ABSENT AT THIS STAGE - documented as absent rather
+// than invented with dummy values (rule: do not fabricate data):
+//   * `prims/B1..B3`  : no magnetic field before S5.
+//   * metric / FMKS grid, spin `a`, lapse, shift: Minkowski space here,
+//     there is no curved metric to write.
+//   * `t` is written, but it is a Minkowski time, not a Kerr-Schild
+//     coordinate time.
+// The attribute `bhsim_stage` = "S3-SRHD-flat" explicitly marks the level of
+// completeness of the file, so that a reader never confuses it with a real
+// GRMHD snapshot.
 // -----------------------------------------------------------------------------
 
-// Écrit l'état courant du solveur. Renvoie false en cas d'échec HDF5.
+// Writes the current state of the solver. Returns false on HDF5 failure.
 bool writeSnapshotHDF5(const Solver1D& solver, const std::string& path);
 
-// Contenu relu — COUVRE TOUS les datasets et attributs réellement écrits.
-// Un aller-retour qui ne relit qu'une partie des champs ne teste pas le
-// writer : il teste les champs qu'on a pensé à relire.
+// Content read back - COVERS EVERY dataset and attribute actually written.
+// A round trip that reads back only part of the fields does not test the
+// writer: it tests the fields one thought of reading back.
 struct SnapshotContents {
     std::vector<double> x, rho, uu, u1, u2, u3;
     double t = 0.0;

@@ -4,13 +4,13 @@
 namespace grmhd {
 
 // -----------------------------------------------------------------------------
-// Algèbre linéaire 4x4 minimale pour la relativité générale.
-// Volontairement autonome (pas de dépendance externe) : ces routines sont
-// appelées en boucle serrée et doivent rester inspectables/testables.
+// Minimal 4x4 linear algebra for general relativity.
+// Deliberately self-contained (no external dependency): these routines are
+// called in a tight loop and must stay inspectable and testable.
 // -----------------------------------------------------------------------------
 
-// Inversion 4x4 par Gauss-Jordan avec pivot partiel.
-// Renvoie false si la matrice est singulière (pivot sous seuil).
+// 4x4 inversion by Gauss-Jordan with partial pivoting.
+// Returns false if the matrix is singular (pivot below threshold).
 inline bool invert4x4(const double m[4][4], double out[4][4]) {
     double a[4][8];
     for (int i = 0; i < 4; ++i) {
@@ -21,8 +21,8 @@ inline bool invert4x4(const double m[4][4], double out[4][4]) {
     }
 
     for (int col = 0; col < 4; ++col) {
-        // Pivot partiel : indispensable ici, la métrique de Kerr-Schild a des
-        // composantes d'ordres de grandeur très différents près de l'horizon.
+        // Partial pivoting: indispensable here, the Kerr-Schild metric has
+        // components of very different orders of magnitude near the horizon.
         int piv = col;
         double best = std::fabs(a[col][col]);
         for (int i = col + 1; i < 4; ++i) {
@@ -53,7 +53,7 @@ inline bool invert4x4(const double m[4][4], double out[4][4]) {
     return true;
 }
 
-// Déterminant 4x4 par expansion en cofacteurs 2x2 (stable et sans allocation).
+// 4x4 determinant by expansion in 2x2 cofactors (stable, allocation-free).
 inline double det4x4(const double m[4][4]) {
     const double s0 = m[0][0]*m[1][1] - m[1][0]*m[0][1];
     const double s1 = m[0][0]*m[1][2] - m[1][0]*m[0][2];

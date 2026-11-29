@@ -21,8 +21,8 @@ void physicalFlux(const FluidVars& f, const ConservedState& U, int dir, double F
     const double vd = f.v[dir];
     F[0] = U.D * vd;                                    // masse
     for (int i = 0; i < 3; ++i)
-        F[1 + i] = U.S[i] * vd + ((i == dir) ? f.p : 0.0);   // moment (+ p sur la diagonale)
-    F[4] = (U.tau + f.p) * vd;                          // énergie (cf. dérivation en en-tête)
+        F[1 + i] = U.S[i] * vd + ((i == dir) ? f.p : 0.0);   // momentum (+ p on the diagonal)
+    F[4] = (U.tau + f.p) * vd;                          // energy (see the derivation in the header)
 }
 
 namespace {
@@ -41,7 +41,7 @@ SignalSpeeds characteristicSpeeds(const FluidVars& f, int dir) {
 
     s.lambda0 = vx;
 
-    // Cas dégénéré : fluide froid (c_s = 0) -> advection pure.
+    // Degenerate case: cold fluid (c_s = 0) -> pure advection.
     if (cs2 <= 0.0) {
         s.lambdaMinus = vx;
         s.lambdaPlus  = vx;
@@ -55,7 +55,7 @@ SignalSpeeds characteristicSpeeds(const FluidVars& f, int dir) {
     const double root  = (disc > 0.0) ? std::sqrt(disc) : 0.0;
     if (!(disc > 0.0)) ++g_clamps.discNegative;
 
-    if (std::fabs(one_m_v2cs2) < 1e-300) {   // ne peut arriver que si v²=c_s²=1
+    if (std::fabs(one_m_v2cs2) < 1e-300) {   // can only happen if v²=c_s²=1
         ++g_clamps.denomDegenerate;
         s.lambdaMinus = -1.0;
         s.lambdaPlus  =  1.0;
@@ -66,10 +66,10 @@ SignalSpeeds characteristicSpeeds(const FluidVars& f, int dir) {
     s.lambdaMinus = (vx * (1.0 - cs2) - cs * root) / one_m_v2cs2;
     s.lambdaPlus  = (vx * (1.0 - cs2) + cs * root) / one_m_v2cs2;
 
-    // Garde-fou de causalité. Ce n'est PAS un maquillage : les tests vérifient
-    // séparément que |λ| < 1 est déjà satisfait analytiquement sur tout le
-    // domaine physique. Ce clamp ne protège que contre un état d'entrée déjà
-    // hors domaine (v ≥ 1), qui serait signalé ailleurs.
+    // Causality guard. This is NOT a cover-up: the tests check separately
+    // that |λ| < 1 is already satisfied analytically over the whole physical
+    // domain. This clamp only protects against an input state already outside
+    // the domain (v ≥ 1), which would be reported elsewhere.
     const double lmC = std::clamp(s.lambdaMinus, -1.0, 1.0);
     const double lpC = std::clamp(s.lambdaPlus,  -1.0, 1.0);
     if (lmC != s.lambdaMinus) ++g_clamps.lambdaClamped;

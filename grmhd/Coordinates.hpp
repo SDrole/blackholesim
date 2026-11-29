@@ -6,19 +6,19 @@ namespace grmhd {
 inline constexpr double kPi = 3.14159265358979323846;
 
 // -----------------------------------------------------------------------------
-// Coordonnées MKS (Modified Kerr-Schild) — maillage standard des codes HARM.
+// MKS (Modified Kerr-Schild) coordinates - the standard mesh of HARM codes.
 //
-// Deux besoins que le maillage KS brut ne satisfait pas :
-//   * résoudre finement près de l'horizon sans gaspiller de cellules au loin
-//     -> maillage logarithmique en rayon :  r = exp(x¹)
-//   * concentrer les cellules vers le plan équatorial (là où se trouve le
-//     disque) plutôt que vers les pôles
+// Two needs that the raw KS mesh does not satisfy:
+//   * resolve finely near the horizon without wasting cells far away
+//     -> logarithmic mesh in radius:  r = exp(x¹)
+//   * concentrate the cells towards the equatorial plane (where the disc
+//     is) rather than towards the poles
 //     -> θ(x²) = π x² + ½(1 - h) sin(2π x²),  x² ∈ [0,1], h ∈ (0,1]
-//        h = 1 redonne un maillage uniforme ; h → 0 concentre à l'équateur.
-//   * φ = x³ (inchangé)
+//        h = 1 gives back a uniform mesh; h → 0 concentrates at the equator.
+//   * φ = x³ (unchanged)
 //
-// Ces transformations sont analytiques et inversibles ; leurs jacobiens
-// servent à transporter la métrique de KS vers MKS.
+// These transformations are analytic and invertible; their Jacobians
+// are used to carry the metric from KS to MKS.
 // -----------------------------------------------------------------------------
 class ModifiedKerrSchild {
 public:
@@ -41,8 +41,8 @@ public:
         return kPi + kPi * (1.0 - h_) * std::cos(2.0 * kPi * x2);
     }
 
-    // Inversion numérique θ -> x² (Newton ; la fonction est monotone
-    // croissante pour h ∈ (0,1], donc convergence garantie).
+    // Numerical inversion θ -> x² (Newton; the function is monotonically
+    // increasing for h ∈ (0,1], so convergence is guaranteed).
     double x2Of(double theta) const {
         double x2 = theta / kPi;                 // bonne approximation initiale
         for (int it = 0; it < 60; ++it) {
@@ -56,8 +56,8 @@ public:
         return x2;
     }
 
-    // Jacobien diagonal dx^μ_KS / dx^ν_MKS (t et φ sont identiques).
-    // Ordre des indices : 0 = t, 1 = r, 2 = θ, 3 = φ.
+    // Diagonal Jacobian dx^μ_KS / dx^ν_MKS (t and φ are identical).
+    // Index order: 0 = t, 1 = r, 2 = θ, 3 = φ.
     void jacobianKSfromMKS(double x1, double x2, double J[4][4]) const {
         for (int i = 0; i < 4; ++i)
             for (int j = 0; j < 4; ++j)

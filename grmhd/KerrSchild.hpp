@@ -3,16 +3,16 @@
 namespace grmhd {
 
 // -----------------------------------------------------------------------------
-// Métrique de Kerr en coordonnées de KERR-SCHILD sphériques (t, r, θ, φ).
+// Kerr metric in spherical KERR-SCHILD coordinates (t, r, θ, φ).
 //
-// POURQUOI Kerr-Schild et pas Boyer-Lindquist (utilisé par le ray tracer) :
-// BL est singulier à l'horizon (g_rr → ∞ quand Δ → 0), ce qui interdit de
-// faire évoluer un fluide à travers l'horizon. Kerr-Schild est régulier
-// partout sauf sur la singularité annulaire physique : c'est la forme
-// standard des solveurs GRMHD (HARM, iharm3D, Athena++, BHAC…), qui placent
-// leur frontière interne À L'INTÉRIEUR de l'horizon.
+// WHY Kerr-Schild and not Boyer-Lindquist (used by the ray tracer):
+// BL is singular at the horizon (g_rr → ∞ as Δ → 0), which forbids evolving
+// a fluid through the horizon. Kerr-Schild is regular everywhere except on
+// the physical ring singularity: it is the standard form of the GRMHD solvers
+// (HARM, iharm3D, Athena++, BHAC…), which place
+// their inner boundary INSIDE the horizon.
 //
-// Convention de signature : (-, +, +, +). Unités géométrisées G = c = 1.
+// Signature convention: (-, +, +, +). Geometrised units G = c = 1.
 // Indices : 0 = t, 1 = r, 2 = θ, 3 = φ.
 //
 // Σ = r² + a²cos²θ ,  Δ = r² - 2Mr + a²
@@ -23,7 +23,7 @@ namespace grmhd {
 //   g_rφ = -a sin²θ (1 + 2Mr/Σ)  g_θθ = Σ
 //   g_φφ = sin²θ [Σ + a² sin²θ (1 + 2Mr/Σ)]
 //
-// Résultat analytique exact utilisé comme test indépendant : √-g = Σ sinθ.
+// Exact analytic result used as an independent test: √-g = Σ sinθ.
 // -----------------------------------------------------------------------------
 
 struct Metric4 {
@@ -32,15 +32,15 @@ struct Metric4 {
     double sqrtNegG   = 0.0;  // √(-det g)
 };
 
-// Cœur de la métrique, templaté sur le type scalaire et paramétré par
-// (sinθ, cosθ) plutôt que par θ. Deux raisons :
-//   * le plancher sur |sinθ| (singularité de coordonnées sur l'axe) reste à
-//     la charge de l'appelant, ce qui garde ce cœur analytique pur ;
-//   * il devient instanciable en std::complex, ce qui permet la
-//     DIFFÉRENTIATION PAR PAS COMPLEXE  f'(x) ≈ Im[f(x+ih)]/h  — exacte à la
-//     précision machine (aucune soustraction, donc aucune annulation
-//     catastrophique), utilisée comme référence indépendante pour valider le
-//     schéma de différences finies des Christoffels.
+// Core of the metric, templated on the scalar type and parameterised by
+// (sinθ, cosθ) rather than by θ. Two reasons:
+//   * the floor on |sinθ| (coordinate singularity on the axis) stays the
+//     caller's responsibility, which keeps this core purely analytic;
+//   * it becomes instantiable on std::complex, which enables
+//     COMPLEX-STEP DIFFERENTIATION  f'(x) ≈ Im[f(x+ih)]/h  - exact to machine
+//     precision (no subtraction, hence no catastrophic cancellation), used as
+//     an independent reference to validate the finite-difference scheme of the
+//     Christoffel symbols.
 template <typename T>
 void metricFromTrig(const T& r, const T& st, const T& ct,
                     const T& M, const T& a, T g[4][4]) {
@@ -74,49 +74,51 @@ public:
     double mass() const { return M_; }
     double spin() const { return a_; }
 
-    // DOMAINE ADMIS : M > 0 et |a| <= M. Le cas extrémal |a| = M est ADMIS
-    // (r+ = r- = M) ; |a| > M est une singularité nue, donc REJETÉ.
+    // ADMITTED DOMAIN: M > 0 and |a| <= M. The extremal case |a| = M is
+    // ADMITTED (r+ = r- = M); |a| > M is a naked singularity, so REJECTED.
     bool parametersValid() const;
 
     // Rayons des horizons : r± = M ± √(M² - a²).
-    // Renvoie false hors domaine, plutôt que de renvoyer silencieusement le
-    // cas extrémal pour une singularité nue. Forme à préférer.
+    // Returns false outside the domain, rather than silently returning the
+    // extremal case for a naked singularity. The form to prefer.
     bool horizons(double& rPlus, double& rMinus) const;
 
-    // Formes commodes. Hors domaine elles renvoient NaN — un sentinel qui se
-    // propage et casse toute comparaison, au lieu d'une valeur plausible.
-    // Vérifier parametersValid() en amont reste la bonne pratique.
+    // Convenience forms. Outside the domain they return NaN - a sentinel that
+    // propagates and breaks any comparison, instead of a plausible value.
+    // Checking parametersValid() beforehand remains good practice.
     double horizonOuter() const;
     double horizonInner() const;
 
-    // Métrique covariante seule (analytique).
+    // Covariant metric alone (analytic).
     void metricCovariant(double r, double theta, double g[4][4]) const;
 
-    // Métrique complète : covariante + inverse (numérique) + √-g.
-    // L'inverse est calculé par Gauss-Jordan plutôt que par une formule
-    // analytique : moins de risque d'erreur de transcription, et le test
-    // g·g⁻¹ = I valide alors réellement l'inverseur.
+    // Full metric: covariant + inverse (numerical) + √-g.
+    // The inverse is computed by Gauss-Jordan rather than by a closed-form
+    // analytic expression: less risk of a transcription error, and the test
+    // g·g⁻¹ = I then really validates the inverter.
     bool metricAt(double r, double theta, Metric4& out) const;
 
-    // √-g par la formule analytique Σ sinθ (référence de validation).
+    // √-g from the analytic formula Σ sinθ (validation reference).
     double sqrtNegGAnalytic(double r, double theta) const;
 
-    // Symboles de Christoffel Γ^λ_μν par différentiation numérique de la
-    // métrique — approche standard des codes HARM : plus robuste que de
-    // transcrire à la main les expressions analytiques (longues et
-    // facilement fausses), et l'erreur de troncature reste très inférieure
-    // aux erreurs du schéma hydrodynamique.
+    // Christoffel symbols Γ^λ_μν by numerical differentiation of the metric
+    // - the standard approach of the HARM codes: more robust than
+    // transcribing the analytic expressions by hand (long and easily wrong),
+    // and the truncation error stays far below the errors of the
+    // hydrodynamic scheme.
     //   Γ^λ_μν = ½ g^λσ (∂_μ g_σν + ∂_ν g_σμ - ∂_σ g_μν)
-    // Kerr en KS est stationnaire et axisymétrique : ∂_t g = ∂_φ g = 0,
-    // seules les dérivées ∂_r et ∂_θ sont non nulles.
-    // Renvoie FALSE si la métrique n'a pas pu être inversée en (r, θ) ; Γ est
-    // alors mis à zéro mais l'appelant DOIT tester le retour. Un Γ = 0 silencieux
-    // est de l'espace plat : en S4 il alimenterait les termes source GRHD et
-    // produirait une évolution plausible et fausse.
+    // Kerr in KS is stationary and axisymmetric: ∂_t g = ∂_φ g = 0, only the
+    // derivatives ∂_r and ∂_θ are non-zero.
+    // Returns FALSE if the metric could not be inverted at (r, θ); Γ is then
+    // set to zero but the caller MUST test the return value. A silent Γ = 0
+    // is flat space: at S4 it would feed the GRHD source terms and
+    // would produce a plausible and wrong evolution.
+
     [[nodiscard]] bool christoffel(double r, double theta, double Gamma[4][4][4]) const;
 
-    // Dérivées ∂_λ g_μν (numériques). Exposé pour le test de compatibilité
-    // métrique ∇_λ g_μν = 0.
+    // Derivatives ∂_λ g_μν (numerical). Exposed for the metric compatibility
+    // test ∇_λ g_μν = 0.
+
     void metricDerivatives(double r, double theta, double dg[4][4][4]) const;
 
 private:

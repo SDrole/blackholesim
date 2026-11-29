@@ -28,7 +28,7 @@ class Trace(Canvas):
         if w<50 or h<50:
             return
         if not self.curves:
-            self.create_text(w/2,h/2,text="La courbe apparaîtra à la première mesure.",
+            self.create_text(w/2,h/2,text="The curve will appear at the first measurement.",
                              fill=FAINT, font=("Segoe UI",10))
             return
         points = [p for _, series in self.curves for p in series]
@@ -97,7 +97,7 @@ class FieldMap(Canvas):
         self.bounds=None
         w,h=self.winfo_width(),self.winfo_height()
         if not self.data or w<80 or h<60:
-            self.create_text(w/2,h/2,text="Carte disponible pour le tore magnétisé.",fill=FAINT)
+            self.create_text(w/2,h/2,text="Map available for the magnetised torus.",fill=FAINT)
             return
         nr,nt,pairs=self.data
         left,top,right,bottom=42,12,w-15,h-29
@@ -122,7 +122,7 @@ class FieldMap(Canvas):
             self.create_text(left-5,top+j*height,text=label,anchor="e",fill=FAINT,font=("Consolas",8))
         self.create_text(left,top+height+11,anchor="w",text="1,2 M",fill=FAINT,font=("Consolas",8))
         self.create_text(left+width,top+height+11,anchor="e",text="44 M",fill=FAINT,font=("Consolas",8))
-        self.create_text(left+width/2,top+height+11,text="Rayon →",fill=FAINT,font=("Segoe UI",8))
+        self.create_text(left+width/2,top+height+11,text="Radius →",fill=FAINT,font=("Segoe UI",8))
 
     def inspect(self,event):
         if not self.bounds or not self.data: return
@@ -131,5 +131,5 @@ class FieldMap(Canvas):
         i,j=(event.x-left)//zx,(event.y-top)//zy
         if 0<=i<nr and 0<=j<nt:
             rho,count=pairs[j*nr+i]
-            self.readout(f"Échantillon ({i+1}, {j+1})   ·   ρ = {number(rho)}   ·   corrections cumulées = {int(count)}")
+            self.readout(f"Sample ({i+1}, {j+1})   ·   ρ = {number(rho)}   ·   cumulative corrections = {int(count)}")
         else: self.readout("")

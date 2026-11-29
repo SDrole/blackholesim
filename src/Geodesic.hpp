@@ -5,12 +5,12 @@
 namespace bhsim {
 
 // -----------------------------------------------------------------------------
-// État canonique d'un photon en coordonnées de Boyer-Lindquist.
-// On intègre les équations de Hamilton issues du super-hamiltonien
-//   H = ½ g^{μν} p_μ p_ν = 0   (géodésique nulle).
-// t et φ étant cycliques, p_t = -E et p_φ = Lz sont conservés : on ne propage
-// que (r, θ, φ, p_r, p_θ). Les points de rebroussement (p_r, p_θ changent de
-// signe) sont traversés sans ambiguïté de racine carrée.
+// Canonical state of a photon in Boyer-Lindquist coordinates.
+// We integrate the Hamilton equations coming from the super-Hamiltonian
+//   H = ½ g^{μν} p_μ p_ν = 0   (null geodesic).
+// Since t and φ are cyclic, p_t = -E and p_φ = Lz are conserved: we propagate
+// only (r, θ, φ, p_r, p_θ). The turning points (where p_r, p_θ change
+// sign) are crossed with no square-root ambiguity.
 // -----------------------------------------------------------------------------
 struct State {
     double r     = 0.0;
@@ -20,15 +20,15 @@ struct State {
     double pth   = 0.0;   // p_θ
 };
 
-// Constantes du mouvement (calculées aux conditions initiales).
+// Constants of motion (computed from the initial conditions).
 struct Constants {
-    double E  = 1.0;   // énergie (normalisée à 1)
-    double Lz = 0.0;   // moment cinétique axial = p_φ
-    double Q  = 0.0;   // constante de Carter (nulle pour orbite équatoriale)
-    double K  = 0.0;   // K = Q + (Lz - aE)²  (constante du tenseur de Killing)
+    double E  = 1.0;   // energy (normalised to 1)
+    double Lz = 0.0;   // axial angular momentum = p_φ
+    double Q  = 0.0;   // Carter constant (zero for an equatorial orbit)
+    double K  = 0.0;   // K = Q + (Lz - aE)²  (constant of the Killing tensor)
 };
 
-// --- État vu comme un vecteur à 5 composantes (pour l'intégrateur) -----------
+// --- State seen as a 5-component vector (for the integrator) ----------------
 inline State operator+(const State& a, const State& b) {
     return {a.r + b.r, a.theta + b.theta, a.phi + b.phi, a.pr + b.pr, a.pth + b.pth};
 }
@@ -40,8 +40,8 @@ inline State operator*(double s, const State& a) {
 }
 inline State operator*(const State& a, double s) { return s * a; }
 
-// Norme d'erreur pondérée (contrôle de pas Hairer-style : atol + rtol|y|).
-// Indispensable ici car r ~ 1000 cohabite avec des angles ~ 1.
+// Weighted error norm (Hairer-style step control: atol + rtol|y|).
+// Indispensable here because r ~ 1000 coexists with angles ~ 1.
 inline double scaledErrorNorm(const State& e, const State& y, double atol, double rtol) {
     auto w = [&](double ei, double yi) {
         const double sc = atol + rtol * std::fabs(yi);
@@ -53,11 +53,11 @@ inline double scaledErrorNorm(const State& e, const State& y, double atol, doubl
     return std::sqrt(s / 5.0);
 }
 
-// Membre de droite des équations de Hamilton : dState/dλ.
+// Right-hand side of the Hamilton equations: dState/dλ.
 State geodesicRHS(const State& s, const Kerr& bh, const Constants& c);
 
-// Constante de Carter K recalculée à partir de l'état courant (pour vérifier
-// sa conservation le long de l'intégration).
+// Carter constant K recomputed from the current state (in order to check
+// its conservation along the integration).
 double carterK(const State& s, const Kerr& bh, const Constants& c);
 
 }  // namespace bhsim

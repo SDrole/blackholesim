@@ -3,33 +3,33 @@
 namespace bhsim {
 
 // -----------------------------------------------------------------------------
-// État local du plasma en un point de l'espace-temps — interface commune entre
-// le backend procédural actuel (texture MHD stylisée, cf. Renderer.cpp) et un
-// futur backend GRMHD (ingestion de snapshots réels au format iharm HDF5).
-// Voir docs/SESSION_LOG_AND_ROADMAP.md pour le plan complet (Track A/B).
+// Local plasma state at a point of spacetime - the common interface between
+// the current procedural backend (stylised MHD texture, see Renderer.cpp) and
+// a future GRMHD backend (ingestion of real snapshots in iharm HDF5 format).
+// See docs/SESSION_LOG_AND_ROADMAP.md for the full plan (Track A/B).
 //
-// Toutes les grandeurs sont en unités géométrisées (G = c = 1), cohérentes
-// avec le reste du moteur. Un backend GRMHD futur peuplera ces mêmes champs
-// par interpolation dans un cube de données au lieu de les calculer
-// analytiquement — le reste du pipeline (synchrotron, transfert polarisé) ne
-// dépend que de cette structure, jamais de la source des données.
+// All quantities are in geometrised units (G = c = 1), consistent with the
+// rest of the engine. A future GRMHD backend will populate these same fields
+// by interpolation in a data cube instead of computing them analytically -
+// the rest of the pipeline (synchrotron, polarised transfer) depends only on
+// this structure, never on the source of the data.
 // -----------------------------------------------------------------------------
 struct PlasmaState {
-    double rho     = 0.0;   // densité (ici : facteur d'opacité relatif, sans dimension)
-    double Theta_e = 0.0;   // température électronique adimensionnée kT_e/(m_e c²)
-                             // — non peuplée avant l'étape 2 (prescription R-high/R-low)
+    double rho     = 0.0;   // density (here: relative opacity factor, dimensionless)
+    double Theta_e = 0.0;   // dimensionless electron temperature kT_e/(m_e c²)
+                             // - not populated before step 2 (R-high/R-low prescription)
 
-    // Quadrivitesse du fluide (contravariant, coordonnées de Boyer-Lindquist
+    // Fluid four-velocity (contravariant, Boyer-Lindquist coordinates
     // locales) : u^t, u^r, u^theta, u^phi.
     double u4[4] = {0.0, 0.0, 0.0, 0.0};
 
-    // Quadrivecteur champ magnétique (contravariant, même repère). Dans le
-    // backend procédural actuel, c'est un champ JOUET (toroïdal, aligné sur
-    // l'écoulement, magnitude arbitraire) — pas une vraie sortie GRMHD. Non
-    // utilisé avant les étapes 3-4 (coefficients synchrotron / polarisation).
+    // Magnetic field four-vector (contravariant, same frame). In the
+    // current procedural backend this is a TOY field (toroidal, aligned with
+    // the flow, arbitrary magnitude) - not a real GRMHD output. Not used
+    // before steps 3-4 (synchrotron coefficients / polarisation).
     double B4[4] = {0.0, 0.0, 0.0, 0.0};
 
-    bool valid = false;   // hors du tore de plasma / densité sous le plancher
+    bool valid = false;   // outside the plasma torus / density below the floor
 };
 
 }  // namespace bhsim

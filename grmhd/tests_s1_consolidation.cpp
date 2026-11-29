@@ -1,36 +1,36 @@
 // -----------------------------------------------------------------------------
-// S1 — CONSOLIDATION avant de bâtir tout le solveur sur cette géométrie.
+// S1 - CONSOLIDATION before building the whole solver on this geometry.
 //
-// Deux blocs :
+// Two blocks:
 //
-//  A. VÉRIFICATION DU SCHÉMA DE DIFFÉRENTIATION des Christoffels
-//     Les tests de S1 validaient les *conséquences* (géodésiques). Ici on
-//     valide le *calcul des dérivées lui-même*, contre une référence
-//     indépendante à la précision machine : la différentiation par PAS
-//     COMPLEXE  f'(x) = Im[f(x+ih)]/h + O(h²).
-//     Contrairement aux différences finies, elle ne fait aucune soustraction
-//     de valeurs proches : pas d'annulation catastrophique, donc on peut
-//     prendre h = 1e-200 et obtenir la dérivée exacte aux erreurs d'arrondi
-//     près. C'est un oracle authentiquement indépendant du schéma testé.
+//  A. VERIFICATION OF THE DIFFERENTIATION SCHEME of the Christoffel symbols
+//     The S1 tests validated the *consequences* (geodesics). Here we validate
+//     the *computation of the derivatives itself*, against an independent
+//     reference at machine precision: COMPLEX-STEP differentiation
+//     f'(x) = Im[f(x+ih)]/h + O(h²).
+//     Unlike finite differences, it performs no subtraction of nearby values:
+//     no catastrophic cancellation, so we can take h = 1e-200 and obtain the
+//     exact derivative up to rounding errors. It is an oracle genuinely
+//     independent of the scheme under test.
 //
-//  B. VALIDATION CROISÉE Kerr-Schild ↔ Boyer-Lindquist
-//     Le ray tracer BL de blackholesim (src/Metric.cpp, src/Geodesic.cpp) est
-//     une implémentation INDÉPENDANTE, déjà validée en production par la
-//     conservation de la constante de Carter (~1e-8). On l'utilise comme
-//     oracle externe : mêmes géodésiques physiques, deux formalismes
-//     (hamiltonien canonique en BL vs équation des géodésiques avec
-//     Christoffels en KS), et on exige que l'écart CONVERGE à l'ordre du
-//     schéma quand le pas diminue.
+//  B. CROSS VALIDATION Kerr-Schild ↔ Boyer-Lindquist
+//     The BL ray tracer of blackholesim (src/Metric.cpp, src/Geodesic.cpp) is
+//     an INDEPENDENT implementation, already validated in production by the
+//     conservation of the Carter constant (~1e-8). We use it as an external
+//     oracle: the same physical geodesics, two formalisms (canonical
+//     Hamiltonian in BL vs the geodesic equation with Christoffel symbols in
+//     KS), and we require the discrepancy to CONVERGE at the order of the
+//     scheme as the step decreases.
 //
-//     Transformation BL -> KS (mêmes r et θ ; seuls t et φ diffèrent) :
+//     Transformation BL -> KS (same r and θ; only t and φ differ):
 //        dt_KS = dt_BL + (2Mr/Δ) dr ,  dφ_KS = dφ_BL + (a/Δ) dr
-//     d'où pour un vecteur contravariant :
+//     hence for a contravariant vector:
 //        p^t_KS = p^t_BL + (2Mr/Δ) p^r ,  p^φ_KS = p^φ_BL + (a/Δ) p^r
-//        p^r et p^θ sont INCHANGÉS  -> comparables directement, sans
-//        transformation, ce qui élimine tout risque d'erreur de conversion
-//        dans le test lui-même.
-//     Δ → 0 à l'horizon : la transformation y est singulière (c'est la raison
-//     d'être de KS), donc BL ne peut servir d'oracle qu'à l'extérieur.
+//        p^r and p^θ are UNCHANGED  -> directly comparable, with no
+//        transformation, which removes any risk of a conversion error in the
+//        test itself.
+//     Δ → 0 at the horizon: the transformation is singular there (that is the
+//     very reason for KS), so BL can serve as an oracle only outside.
 // -----------------------------------------------------------------------------
 #include "KerrSchild.hpp"
 #include "Coordinates.hpp"
@@ -58,15 +58,15 @@ void report(const char* name, double err, double tol) {
 }
 
 // =============================================================================
-//  BLOC A — schéma de différentiation
+//  BLOCK A - differentiation scheme
 // =============================================================================
 
 using cplx = std::complex<double>;
 
-// Dérivées ∂_r g_μν et ∂_θ g_μν par pas complexe (référence exacte).
+// Derivatives ∂_r g_μν and ∂_θ g_μν by complex step (exact reference).
 void metricDerivComplexStep(double r, double theta, double M, double a,
                             double dgdr[4][4], double dgdth[4][4]) {
-    const double h = 1e-200;   // aucun risque d'annulation : pas de soustraction
+    const double h = 1e-200;   // no risk of cancellation: no subtraction
 
     {   // ∂/∂r : r -> r + ih
         cplx gc[4][4];
@@ -77,7 +77,7 @@ void metricDerivComplexStep(double r, double theta, double M, double a,
             for (int j = 0; j < 4; ++j)
                 dgdr[i][j] = gc[i][j].imag() / h;
     }
-    {   // ∂/∂θ : θ -> θ + ih, propagé analytiquement dans sin/cos complexes
+    {   // ∂/∂θ: θ -> θ + ih, propagated analytically through complex sin/cos
         cplx gc[4][4];
         const cplx th(theta, h);
         const cplx st = std::sin(th), ct = std::cos(th);
@@ -88,13 +88,14 @@ void metricDerivComplexStep(double r, double theta, double M, double a,
     }
 }
 
-// A1 — les dérivées finies centrées du module vs le pas complexe.
-// Valide DIRECTEMENT le calcul des dérivées, pas seulement ses conséquences.
+// A1 - the centred finite differences of the module vs the complex step.
+// Validates the computation of the derivatives DIRECTLY, not only its
+// consequences.
 void testDerivativesVsComplexStep() {
     double worstR = 0.0, worstT = 0.0;
     const double spins[]  = {0.0, 0.5, 0.9, 0.998};
     const double radii[]  = {1.2, 2.0, 5.0, 20.0, 200.0};
-    // On reste à distance raisonnable de l'axe : voir A3 pour son traitement.
+    // We stay a reasonable distance from the axis: see A3 for its treatment.
     const double thetas[] = {0.25, 0.8, kPi / 2.0, 2.3, kPi - 0.25};
 
     for (double a : spins) {
@@ -123,22 +124,22 @@ void testDerivativesVsComplexStep() {
             }
         }
     }
-    // Différences centrées O(h²) avec h~1e-6 => ~1e-12 attendu, plus l'arrondi.
-    report("A1a d_r g : differences finies vs pas complexe", worstR, 1e-8);
-    report("A1b d_th g : differences finies vs pas complexe", worstT, 1e-8);
+    // Centred differences O(h²) with h~1e-6 => ~1e-12 expected, plus rounding.
+    report("A1a d_r g: finite differences vs complex step", worstR, 1e-8);
+    report("A1b d_th g: finite differences vs complex step", worstT, 1e-8);
 }
 
-// A2 — sensibilité des Γ au pas h : balayage sur plusieurs décades.
-// Doit exhiber la courbe en V classique (troncature O(h²) qui décroît,
-// arrondi O(eps/h) qui croît) avec un plateau autour de l'optimum ~eps^(1/3).
-// Le but est de VÉRIFIER que le h retenu (1e-6) est dans le plateau, pas
-// d'obtenir un chiffre magique.
+// A2 - sensitivity of Γ to the step h: a sweep over several decades.
+// Must exhibit the classical V curve (truncation O(h²) decreasing, rounding
+// O(eps/h) increasing) with a plateau around the optimum ~eps^(1/3).
+// The aim is to VERIFY that the chosen h (1e-6) lies in the plateau, not to
+// obtain a magic number.
 void testStepSensitivity() {
     const double r = 4.0, th = 1.0, a = 0.9;
     double refR[4][4], refT[4][4];
     metricDerivComplexStep(r, th, 1.0, a, refR, refT);
 
-    std::printf("       balayage du pas h (derivee d_r g, spin 0.9, r=4, th=1) :\n");
+    std::printf("       sweep of the step h (derivative d_r g, spin 0.9, r=4, th=1):\n");
     double bestErr = 1e30; double bestH = 0.0;
     double errAtProduction = 0.0;
     for (double h = 1e-2; h > 1e-12; h *= 0.1) {
@@ -156,48 +157,47 @@ void testStepSensitivity() {
                 worst = std::max(worst, std::fabs((gp[i][j] - gm[i][j]) / (2.0 * h) - refR[i][j]) / scale);
         std::printf("         h = %.0e  ->  err = %.3e\n", h, worst);
         if (worst < bestErr) { bestErr = worst; bestH = h; }
-        // h de production : 1e-6 * max(|r|,1) = 4e-6 ici ; on relève 1e-6.
+        // production h: 1e-6 * max(|r|,1) = 4e-6 here; we record 1e-6.
         if (std::fabs(h - 1e-6) < 1e-18) errAtProduction = worst;
     }
-    std::printf("       optimum empirique : h = %.0e (err %.2e) ; h de production = 1e-6\n",
+    std::printf("       empirical optimum: h = %.0e (err %.2e); production h = 1e-6\n",
                 bestH, bestErr);
-    // Exigence : le h de production doit être à moins de ~3 ordres de
-    // grandeur de l'optimum — c'est-à-dire dans le plateau, pas sur un flanc.
-    report("A2 h de production dans le plateau du balayage",
+    // Requirement: the production h must be within ~3 orders of magnitude of
+    // the optimum - that is, in the plateau, not on a flank.
+    report("A2 production h inside the plateau of the sweep",
            errAtProduction / std::max(bestErr, 1e-30), 1e3);
 }
 
-// A3 — comportement près de l'axe polaire.
+// A3 - behaviour near the polar axis.
 //
-// ⚠️ DIAGNOSTIC INITIAL ERRONÉ, CORRIGÉ APRÈS PEER REVIEW (2026-08-25).
-// La première version affirmait que le franchissement de l'axe par θ-h
-// provoquait une « réflexion non analytique » via |sinθ|, et en déduisait une
-// contrainte de maillage θ ≥ 1e-2 rad. C'est FAUX, pour deux raisons :
+// INITIAL DIAGNOSIS WRONG, CORRECTED AFTER PEER REVIEW (2026-08-25).
+// The first version claimed that crossing the axis through θ-h caused a
+// "non-analytic reflection" through |sinθ|, and deduced from it a mesh
+// constraint θ ≥ 1e-2 rad. That is WRONG, for two reasons:
 //
-//  (1) Dans metricFromTrig, `st` n'intervient QUE par `s2 = st*st`, et `ct`
-//      que par `ct*ct`. Le carré efface la valeur absolue :
-//          (|sin θ|)² = sin²θ  exactement.
-//      Les composantes de g sont donc des fonctions de sin²θ et cos²θ, soit
-//      des fonctions PAIRES et analytiques de θ autour de 0. Franchir l'axe
-//      ne produit aucune réflexion : g(-θ) = g(θ) est la bonne prolongation.
-//      (Le plancher 1e-14 ne s'active d'ailleurs que pour θ < 1e-14.)
+//  (1) In metricFromTrig, `st` appears ONLY through `s2 = st*st`, and `ct`
+//      only through `ct*ct`. The square erases the absolute value:
+//          (|sin θ|)² = sin²θ  exactly.
+//      The components of g are therefore functions of sin²θ and cos²θ, i.e.
+//      EVEN and analytic functions of θ around 0. Crossing the axis produces
+//      no reflection: g(-θ) = g(θ) is the right continuation.
+//      (The 1e-14 floor only activates for θ < 1e-14 anyway.)
 //
-//  (2) g étant paire, ∂_θ g est IMPAIRE, donc ∂_θ g → 0 sur l'axe. L'ancien
-//      test normalisait l'erreur absolue par max|∂_θ g_ref| — une référence
-//      qui s'annule. La « dégradation » observée n'était donc qu'un problème
-//      de CONDITIONNEMENT DU DIAGNOSTIC, pas du schéma.
+//  (2) Since g is even, ∂_θ g is ODD, so ∂_θ g → 0 on the axis. The former
+//      test normalised the absolute error by max|∂_θ g_ref| - a reference that
+//      vanishes. The "degradation" observed was therefore only a problem of
+//      CONDITIONING OF THE DIAGNOSTIC, not of the scheme.
 //
-// Ce test mesure maintenant les trois quantités séparément pour trancher sur
-// la donnée : erreur absolue, erreur relative à la référence évanescente
-// (mal conditionnée), et erreur relative à une échelle métrique qui ne
-// s'annule PAS (max|g|, dimensionnellement homogène puisque θ est sans
-// dimension). Puis il teste ce qui compte réellement pour le solveur : les
-// Christoffels.
+// This test now measures the three quantities separately so that the data
+// decides: absolute error, error relative to the vanishing reference (badly
+// conditioned), and error relative to a metric scale that does NOT vanish
+// (max|g|, dimensionally homogeneous since θ is dimensionless). Then it tests
+// what really matters for the solver: the Christoffel symbols.
 void testAxisProximity() {
     const double a = 0.9, r = 4.0;
     KerrSchild ks(1.0, a);
 
-    // --- A3a : g est-elle PAIRE autour de l'axe ? (réfute la réflexion) -----
+    // --- A3a: is g EVEN around the axis? (refutes the reflection) -----------
     double worstParity = 0.0;
     for (double th : {1e-7, 1e-5, 1e-3, 1e-2, 0.1}) {
         double gp[4][4], gm[4][4];
@@ -211,10 +211,10 @@ void testAxisProximity() {
             for (int j = 0; j < 4; ++j)
                 worstParity = std::max(worstParity, std::fabs(gp[i][j] - gm[i][j]) / scale);
     }
-    report("A3a g(-theta) == g(theta) : pas de reflexion a l'axe", worstParity, 1e-15);
+    report("A3a g(-theta) == g(theta): no reflection at the axis", worstParity, 1e-15);
 
-    // --- A3b : les trois métriques d'erreur, cote à cote --------------------
-    std::printf("       d_th g pres de l'axe -- trois normalisations :\n");
+    // --- A3b: the three error metrics, side by side -------------------------
+    std::printf("       d_th g near the axis -- three normalisations:\n");
     std::printf("         %-10s %-12s %-14s %-14s %s\n",
                 "theta", "|err| abs", "rel/|d_th g|", "rel/max|g|", "max|d_th g_ref|");
     double worstAbs = 0.0, worstVsG = 0.0;
@@ -240,17 +240,17 @@ void testAxisProximity() {
         worstAbs = std::max(worstAbs, absErr);
         worstVsG = std::max(worstVsG, relG);
     }
-    // VERDICT attendu si l'objection est correcte : |err| abs et rel/max|g|
-    // restent ~plats sur 6 décades, tandis que rel/|d_th g| explose parce que
-    // son dénominateur tend vers 0.
-    report("A3b erreur ABSOLUE de d_th g bornee jusqu'a l'axe", worstAbs, 1e-7);
-    report("A3c erreur relative a max|g| (echelle non evanescente)", worstVsG, 1e-9);
+    // VERDICT expected if the objection is correct: |err| abs and rel/max|g|
+    // stay ~flat over 6 decades, while rel/|d_th g| blows up because its
+    // denominator tends to 0.
+    report("A3b ABSOLUTE error of d_th g bounded up to the axis", worstAbs, 1e-7);
+    report("A3c error relative to max|g| (non-vanishing scale)", worstVsG, 1e-9);
 
-    // --- A3d : ce qui compte vraiment pour le solveur, les Christoffels -----
-    // Γ ~ g⁻¹ ∂g, or g^{φφ} ~ 1/(Σ sin²θ) diverge sur l'axe : c'est LÀ que se
-    // poserait un vrai problème de conditionnement, pas dans ∂g. On compare
-    // les Γ issus des différences finies à ceux issus du pas complexe (exact).
-    std::printf("       erreur relative sur les Christoffels pres de l'axe :\n");
+    // --- A3d: what really matters for the solver, the Christoffel symbols ---
+    // Γ ~ g⁻¹ ∂g, and g^{φφ} ~ 1/(Σ sin²θ) diverges on the axis: THAT is where
+    // a real conditioning problem would arise, not in ∂g. We compare the Γ
+    // from the finite differences with those from the complex step (exact).
+    std::printf("       relative error on the Christoffel symbols near the axis:\n");
     double worstGamma = 0.0;
     for (double th : {1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 0.5}) {
         Metric4 m;
@@ -287,11 +287,11 @@ void testAxisProximity() {
                     th, rel, scale);
         worstGamma = std::max(worstGamma, rel);
     }
-    report("A3d Christoffels : erreur relative bornee jusqu'a 1e-5 rad", worstGamma, 1e-8);
+    report("A3d Christoffels: relative error bounded up to 1e-5 rad", worstGamma, 1e-8);
 }
 
 // =============================================================================
-//  BLOC B — validation croisée KS <-> BL
+//  BLOCK B - cross validation KS <-> BL
 // =============================================================================
 
 struct GeoIC {
@@ -302,8 +302,8 @@ struct GeoIC {
     const char* label;
 };
 
-// Intègre en KS avec l'équation des géodésiques + Christoffels (code NEUF),
-// pas fixe RK4. Renvoie l'état final et les dérives d'invariants.
+// Integrates in KS with the geodesic equation + Christoffel symbols (NEW
+// code), fixed RK4 step. Returns the final state and the invariant drifts.
 struct KSResult { double r, th, pr, pth; double dE, dL, dNull; bool ok; };
 
 KSResult integrateKS(const KerrSchild& ks, const GeoIC& ic, double dl, int nsteps) {
@@ -313,7 +313,7 @@ KSResult integrateKS(const KerrSchild& ks, const GeoIC& ic, double dl, int nstep
 
     Metric4 m;
     if (!ks.metricAt(x[1], x[2], m)) { out.ok = false; return out; }
-    // p^t par la condition de nullité g_μν p^μ p^ν = 0.
+    // p^t from the null condition g_μν p^μ p^ν = 0.
     const double A = m.g[0][0];
     double B = 0.0, C = 0.0;
     for (int i = 1; i < 4; ++i) B += m.g[0][i] * p[i];
@@ -340,9 +340,10 @@ KSResult integrateKS(const KerrSchild& ks, const GeoIC& ic, double dl, int nstep
     for (int i = 0; i < 4; ++i) pScale = std::max(pScale, std::fabs(p[i]));
     const double nullScale = std::max(pScale * pScale, 1e-30);
 
-    // Un echec de christoffel() doit faire ECHOUER l'integration : poursuivre
-    // avec Gamma = 0 revient a integrer en espace plat, ou les invariants sont
-    // conserves trivialement -- le test passerait pour la mauvaise raison.
+    // A failure of christoffel() must make the integration FAIL: carrying on
+    // with Gamma = 0 amounts to integrating in flat space, where the
+    // invariants are conserved trivially -- the test would pass for the wrong
+    // reason.
     bool gammaOk = true;
     auto rhs = [&](const double xx[4], const double pp[4], double dx[4], double dp[4]) {
         double G[4][4][4];
@@ -380,8 +381,8 @@ KSResult integrateKS(const KerrSchild& ks, const GeoIC& ic, double dl, int nstep
     return out;
 }
 
-// Intègre la MÊME géodésique physique avec le code BL de blackholesim
-// (formalisme hamiltonien canonique, implémentation totalement indépendante).
+// Integrates the SAME physical geodesic with the BL code of blackholesim
+// (canonical Hamiltonian formalism, a fully independent implementation).
 struct BLResult { double r, th, pr, pth; double dK; bool ok; };
 
 BLResult integrateBL(const GeoIC& ic, double dl, int nsteps) {
@@ -389,7 +390,7 @@ BLResult integrateBL(const GeoIC& ic, double dl, int nsteps) {
     const double M = 1.0, a = ic.a;
     const bhsim::Kerr bh(M, a);
 
-    // Conversion KS -> BL du quadri-moment (r, θ inchangés).
+    // KS -> BL conversion of the four-momentum (r, θ unchanged).
     const double r = ic.r0, th = ic.th0;
     const double Delta = r * r - 2.0 * M * r + a * a;
     if (std::fabs(Delta) < 1e-12) { out.ok = false; return out; }
@@ -397,11 +398,11 @@ BLResult integrateBL(const GeoIC& ic, double dl, int nsteps) {
     // p^φ_BL = p^φ_KS - (a/Δ) p^r   (p^r, p^θ identiques)
     const double pphiBL = ic.pphi - (a / Delta) * ic.pr;
 
-    // p^t_BL par la condition de nullité dans la métrique BL.
+    // p^t_BL from the null condition in the BL metric.
     const double st = std::sin(th), ct = std::cos(th);
     const double Sigma = r * r + a * a * ct * ct;
     const double s2 = st * st;
-    // Métrique BL covariante.
+    // Covariant BL metric.
     const double gtt = -(1.0 - 2.0 * M * r / Sigma);
     const double gtp = -2.0 * M * a * r * s2 / Sigma;
     const double grr = Sigma / Delta;
@@ -415,7 +416,7 @@ BLResult integrateBL(const GeoIC& ic, double dl, int nsteps) {
     if (disc < 0.0) { out.ok = false; return out; }
     const double ptBL = (-B - std::sqrt(disc)) / A;
 
-    // Constantes du mouvement (covariantes) attendues par le code bhsim.
+    // Constants of motion (covariant) expected by the bhsim code.
     const double p_t   = gtt * ptBL + gtp * pphiBL;
     const double p_phi = gtp * ptBL + gpp * pphiBL;
     const double p_r   = grr * ic.pr;
@@ -434,12 +435,12 @@ BLResult integrateBL(const GeoIC& ic, double dl, int nsteps) {
     const double K0 = c.K;
     auto f = [&](const bhsim::State& s) { return bhsim::geodesicRHS(s, bh, c); };
 
-    // ATTENTION : le code bhsim normalise E = 1 par convention interne dans
-    // le renderer, mais geodesicRHS utilise c.E tel quel — on garde donc nos
-    // valeurs physiques. L'affine parameter est le même (dx/dλ = g^{μν}p_ν).
+    // CAREFUL: the bhsim code normalises E = 1 by internal convention in the
+    // renderer, but geodesicRHS uses c.E as such - so we keep our physical
+    // values. The affine parameter is the same (dx/dλ = g^{μν}p_ν).
     for (int s = 0; s < nsteps; ++s) {
-        // RK4 à pas fixe (le même que côté KS) pour rendre la comparaison de
-        // convergence significative : deux schémas d'ordre 4 sur le même λ.
+        // Fixed-step RK4 (the same as on the KS side) to make the convergence
+        // comparison meaningful: two fourth-order schemes on the same λ.
         const bhsim::State k1 = f(y);
         bhsim::State t2 = y + (0.5 * dl) * k1; const bhsim::State k2 = f(t2);
         bhsim::State t3 = y + (0.5 * dl) * k2; const bhsim::State k3 = f(t3);
@@ -450,7 +451,7 @@ BLResult integrateBL(const GeoIC& ic, double dl, int nsteps) {
         out.dK = std::max(out.dK, drift);
     }
 
-    // Reconversion en composantes contravariantes pour comparer à KS.
+    // Reconversion into contravariant components to compare with KS.
     const double ctF = std::cos(y.theta), stF = std::sin(y.theta);
     const double SigmaF = y.r * y.r + a * a * ctF * ctF;
     const double DeltaF = y.r * y.r - 2.0 * M * y.r + a * a;
@@ -462,17 +463,17 @@ BLResult integrateBL(const GeoIC& ic, double dl, int nsteps) {
     return out;
 }
 
-// B1 — comparaison directe + B2 convergence.
+// B1 - direct comparison + B2 convergence.
 void testCrossValidationKSvsBL() {
     const GeoIC ics[] = {
         {0.0,  20.0, kPi / 2.0, -0.35,  0.00,  0.010, "a=0    equatorial"},
-        {0.5,  20.0, 1.10,      -0.35,  0.03,  0.008, "a=0.5  incline"},
+        {0.5,  20.0, 1.10,      -0.35,  0.03,  0.008, "a=0.5  inclined"},
         {0.9,  15.0, kPi / 2.0, -0.30,  0.00,  0.012, "a=0.9  equatorial"},
-        {0.9,  12.0, 0.90,      -0.40,  0.04,  0.006, "a=0.9  incline"},
-        {0.998, 8.0, kPi / 2.0, -0.25,  0.00,  0.015, "a=0.998 proche horizon"},
+        {0.9,  12.0, 0.90,      -0.40,  0.04,  0.006, "a=0.9  inclined"},
+        {0.998, 8.0, kPi / 2.0, -0.25,  0.00,  0.015, "a=0.998 near horizon"},
     };
 
-    std::printf("       comparaison KS (Christoffels) vs BL (hamiltonien bhsim) :\n");
+    std::printf("       comparison KS (Christoffels) vs BL (bhsim Hamiltonian):\n");
     double worstDiff = 0.0, worstCarter = 0.0, worstKSinv = 0.0;
 
     for (const GeoIC& ic : ics) {
@@ -484,9 +485,9 @@ void testCrossValidationKSvsBL() {
         const BLResult rb = integrateBL(ic, dl, n);
         if (!rk.ok || !rb.ok) { worstDiff = 1e30; continue; }
 
-        // r et θ sont des coordonnées PARTAGÉES entre BL et KS : comparaison
-        // directe, sans aucune transformation (donc sans risque d'erreur
-        // introduite par le test lui-même).
+        // r and θ are coordinates SHARED between BL and KS: a direct
+        // comparison, with no transformation at all (hence no risk of an error
+        // introduced by the test itself).
         const double er  = std::fabs(rk.r - rb.r) / std::max(std::fabs(rb.r), 1e-30);
         const double eth = std::fabs(rk.th - rb.th);
         const double epr = std::fabs(rk.pr - rb.pr) / std::max(std::fabs(rb.pr), 1e-30);
@@ -498,32 +499,32 @@ void testCrossValidationKSvsBL() {
         worstKSinv = std::max(worstKSinv, std::max(rk.dE, std::max(rk.dL, rk.dNull)));
     }
 
-    report("B1a accord KS vs BL sur (r, theta) a lambda=20", worstDiff, 1e-6);
-    report("B1b invariants KS (E, Lz, nullite) le long du trajet", worstKSinv, 1e-8);
-    report("B1c Carter conservee cote BL (sanite de l'oracle)", worstCarter, 1e-8);
+    report("B1a agreement KS vs BL on (r, theta) at lambda=20", worstDiff, 1e-6);
+    report("B1b KS invariants (E, Lz, nullity) along the path", worstKSinv, 1e-8);
+    report("B1c Carter conserved on the BL side (oracle sanity)", worstCarter, 1e-8);
 }
 
-// B2 — CONVERGENCE : c'est le test décisif. En divisant le pas par 2, l'écart
-// KS↔BL doit chuter d'un facteur ~16 (deux schémas RK4, ordre 4), jusqu'au
-// plancher imposé par la différentiation numérique des Christoffels.
-// Une égalité bit-à-bit n'est ni attendue ni demandée : c'est la LOI de
-// décroissance qui prouve que les deux implémentations convergent vers la
-// même solution physique.
+// B2 - CONVERGENCE: this is the decisive test. Halving the step, the KS↔BL
+// discrepancy must fall by a factor ~16 (two RK4 schemes, order 4), down to
+// the floor imposed by the numerical differentiation of the Christoffel
+// symbols. Bitwise equality is neither expected nor required: it is the LAW of
+// decay that proves the two implementations converge towards the same physical
+// solution.
 void testConvergenceOrder() {
     const GeoIC ic = {0.9, 15.0, 1.05, -0.30, 0.03, 0.010, "convergence"};
     KerrSchild ks(1.0, ic.a);
 
-    // DIMENSIONNEMENT DU TEST : une mesure d'ordre de convergence n'a de sens
-    // que dans le régime où l'erreur de TRONCATURE domine. Un premier essai
-    // partait de dl=0.02 : l'écart y valait déjà ~1e-12, c'est-à-dire le
-    // plancher numérique (Christoffels par différences finies + arrondi
-    // accumulé), et les « ordres » mesurés oscillaient (+2.7 / -2.2 / +2.3)
-    // — on mesurait du bruit. On part donc de pas nettement plus grossiers,
-    // et on n'évalue l'ordre que sur les paires dont les deux erreurs sont
-    // franchement au-dessus du plancher.
-    constexpr double kFloor = 1e-11;   // plancher numérique constaté
+    // SIZING OF THE TEST: a measurement of the convergence order only makes
+    // sense in the regime where the TRUNCATION error dominates. A first
+    // attempt started from dl=0.02: the discrepancy there was already ~1e-12,
+    // that is, the numerical floor (Christoffel symbols by finite differences
+    // + accumulated rounding), and the measured "orders" oscillated
+    // (+2.7 / -2.2 / +2.3) - we were measuring noise. We therefore start from
+    // markedly coarser steps, and we evaluate the order only on the pairs
+    // whose two errors are clearly above the floor.
+    constexpr double kFloor = 1e-11;   // observed numerical floor
 
-    std::printf("       convergence de l'ecart KS<->BL (lambda_final = 10 fixe) :\n");
+    std::printf("       convergence of the KS<->BL discrepancy (lambda_final = 10 fixed):\n");
     double prevErr = 0.0, prevDl = 0.0;
     double bestOrder = 0.0;
     bool measuredInTruncationRegime = false;
@@ -536,12 +537,12 @@ void testConvergenceOrder() {
         if (!rk.ok || !rb.ok) continue;
         const double e = std::fabs(rk.r - rb.r) + std::fabs(rk.th - rb.th);
 
-        std::printf("         dl = %.5f  ecart = %.3e", dl, e);
+        std::printf("         dl = %.5f  discrepancy = %.3e", dl, e);
         if (k > 0 && prevErr > 0.0 && e > 0.0) {
             const double order = std::log2(prevErr / e);
             const bool bothAboveFloor = (e > 100.0 * kFloor) && (prevErr > 100.0 * kFloor);
-            std::printf("   ordre = %+.2f %s", order,
-                        bothAboveFloor ? "(regime troncature)" : "(plancher atteint)");
+            std::printf("   order = %+.2f %s", order,
+                        bothAboveFloor ? "(truncation regime)" : "(floor reached)");
             if (bothAboveFloor) {
                 bestOrder = std::max(bestOrder, order);
                 measuredInTruncationRegime = true;
@@ -552,35 +553,36 @@ void testConvergenceOrder() {
     }
     (void)prevDl;
 
-    report("B2a mesure effectuee dans le regime de troncature",
+    report("B2a measurement performed in the truncation regime",
            measuredInTruncationRegime ? 0.0 : 1.0, 1e-15);
-    report("B2b ordre de convergence observe >= 3",
+    report("B2b observed convergence order >= 3",
            (bestOrder >= 3.0) ? 0.0 : 1.0, 1e-15);
-    std::printf("       (ordre max observe hors plancher : %.2f ; le plateau final a\n"
-                "        ~1e-12 vient du plancher de differentiation des Christoffels,\n"
-                "        c'est attendu et non un echec)\n", bestOrder);
+    std::printf("       (max order observed away from the floor: %.2f; the final plateau\n"
+                "        at ~1e-12 comes from the differentiation floor of the\n"
+                "        Christoffel symbols, which is expected and not a failure)\n", bestOrder);
 }
 
 }  // namespace
 
 int main() {
     std::printf("=====================================================================\n");
-    std::printf("  S1 CONSOLIDATION : schema de derivation + croisement KS <-> BL\n");
+    std::printf("  S1 CONSOLIDATION: differentiation scheme + KS <-> BL crossing\n");
     std::printf("=====================================================================\n");
-    std::printf("\n  BLOC A -- verification du schema de differentiation\n");
+    std::printf("\n  BLOCK A -- verification of the differentiation scheme\n");
     testDerivativesVsComplexStep();
     testStepSensitivity();
     testAxisProximity();
 
-    std::printf("\n  BLOC B -- validation croisee contre l'oracle Boyer-Lindquist\n");
+    std::printf("\n  BLOCK B -- cross validation against the Boyer-Lindquist oracle\n");
     testCrossValidationKSvsBL();
     testConvergenceOrder();
 
     std::printf("---------------------------------------------------------------------\n");
     if (g_failures == 0)
-        std::printf("  CONSOLIDATION S1 VALIDEE -- la geometrie est verrouillee, S2 peut demarrer.\n");
+        std::printf("  S1 CONSOLIDATION VALIDATED -- the geometry is locked, S2 can start.\n");
     else
-        std::printf("  %d ECHEC(S) -- geometrie NON verrouillee, ne pas demarrer S2.\n", g_failures);
+        std::printf("  %d FAILURE(S) -- geometry NOT locked, do not start S2.\n", g_failures);
+
     std::printf("=====================================================================\n");
     return g_failures == 0 ? 0 : 1;
 }

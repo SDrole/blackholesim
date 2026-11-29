@@ -11,18 +11,18 @@ namespace bhsim {
 
 enum class Hit { Background = 0, Disk = 1, Horizon = 2 };
 
-// Résultat du rendu : image + matrices scientifiques.
+// Rendering result: image + scientific matrices.
 struct RenderResult {
     Image image;
-    std::vector<double> redshift;     // facteur g sur le disque ; 0 sinon
-    std::vector<int>    hitType;      // voir enum Hit
-    std::vector<double> carterDrift;  // dérive relative max de K le long du rayon
-    double maxCarterDrift = 0.0;      // dérive maximale sur toute l'image
+    std::vector<double> redshift;     // factor g on the disc; 0 otherwise
+    std::vector<int>    hitType;      // see enum Hit
+    std::vector<double> carterDrift;  // max relative drift of K along the ray
+    double maxCarterDrift = 0.0;      // maximum drift over the whole image
     int width = 0, height = 0;
 };
 
 // -----------------------------------------------------------------------------
-// Moteur de rendu Kerr par tracé de géodésiques arrière (hamiltonien canonique).
+// Kerr rendering engine by backward geodesic tracing (canonical Hamiltonian).
 // -----------------------------------------------------------------------------
 class Renderer {
 public:
@@ -30,14 +30,14 @@ public:
     RenderResult render() const;
 
 #ifdef BHSIM_CUDA
-    // Rendu GPU (CUDA) : intégrateur RKF45 de Kerr + disque de Novikov-Thorne
-    // parallélisés (un thread par pixel). Défini dans src/cuda/Renderer.cu.
-    // Produit un RenderResult identique à render() (mêmes formules, double précision).
+    // GPU rendering (CUDA): Kerr RKF45 integrator + Novikov-Thorne disc,
+    // parallelised (one thread per pixel). Defined in src/cuda/Renderer.cu.
+    // Produces a RenderResult identical to render() (same formulas, double precision).
     RenderResult renderGPU() const;
 #endif
 
-    // État d'animation : phase temporelle t (rotation képlérienne du disque) et
-    // azimut de la caméra sur son orbite ZAMO. À régler avant chaque render().
+    // Animation state: time phase t (Keplerian rotation of the disc) and
+    // azimuth of the camera on its ZAMO orbit. To be set before each render().
     void setFrame(double time, double cameraAzimuth) {
         animTime_ = time;
         animAzimuth_ = cameraAzimuth;
@@ -53,63 +53,63 @@ private:
 
     Sample traceRay(const Photon& photon) const;
 
-    // Densité de plasma (volumétrique, sans dimension) au point (r, θ, φ) :
-    // enveloppe radiale (ISCO -> bord) × profil vertical gaussien (demi-épaisseur
-    // H(r) = 0.05 r) × turbulence/bras spiraux. Nulle hors du tore du disque.
+    // Plasma density (volumetric, dimensionless) at the point (r, θ, φ):
+    // radial envelope (ISCO -> edge) × Gaussian vertical profile (half-thickness
+    // H(r) = 0.05 r) × turbulence/spiral arms. Zero outside the disc torus.
     double diskDensity(double r, double sinTheta, double cosTheta, double phi) const;
 
-    // Backend procédural de l'interface PlasmaState (cf. Plasma.hpp) : peuple
-    // rho (= diskDensity), la quadrivitesse d'orbite képlérienne circulaire
-    // (formules exactes déjà utilisées ailleurs dans le moteur — pas de
-    // nouvelle physique) et un champ B jouet. Point d'entrée unique que la
-    // boucle de tracé interroge — un futur backend GRMHD implémentera la même
-    // interface sans toucher au reste du pipeline.
+    // Procedural backend of the PlasmaState interface (see Plasma.hpp): it
+    // populates rho (= diskDensity), the circular Keplerian orbit four-velocity
+    // (exact formulas already used elsewhere in the engine - no new physics)
+    // and a toy B field. The single entry point that the tracing loop queries
+    // - a future GRMHD backend will implement the same
+    // interface without touching the rest of the pipeline.
     PlasmaState sampleProceduralPlasma(double r, double sinTheta, double cosTheta, double phi) const;
 
-    // Fonction source du transfert radiatif en (r, Lz) : corps noir de Page-Thorne
-    // à la température perçue g·T_em, amplifié par le beaming bolométrique g⁴.
-    // Renvoie aussi g (facteur de décalage spectral) via gOut, pour redshift.csv.
+    // Radiative transfer source function in (r, Lz): Page-Thorne black body
+    // at the perceived temperature g·T_em, amplified by the bolometric beaming g⁴.
+    // Also returns g (spectral shift factor) through gOut, for redshift.csv.
     Vec3 diskSource(double r, double Lz, double& gOut) const;
 
-    // Modulation de plasma (turbulence fBm + bras spiraux) du disque au point
-    // (r, φ), co-tournée à la vitesse képlérienne relativiste à l'instant t.
+    // Plasma modulation (fBm turbulence + spiral arms) of the disc at the point
+    // (r, φ), co-rotated at the relativistic Keplerian speed at time t.
     double diskTexture(double r, double phi) const;
 
-    // Ciel étoilé pour la direction d'évasion d̂ : texture équirectangulaire si
-    // chargée, sinon champ procédural en loi de puissance (types spectraux).
+    // Star field for the escape direction d̂: equirectangular texture if
+    // loaded, otherwise a procedural power-law field (spectral types).
     Vec3   skyColor(const Vec3& dir) const;
 
-    // Couleur sRGB linéaire (HDR : couleur + luminance physiques) d'un corps noir
-    // à la température T, par interpolation dans la table Planck ⊗ CMF CIE 1931.
+    // Linear sRGB colour (HDR: physical colour + luminance) of a black body at
+    // temperature T, by interpolation in the Planck ⊗ CIE 1931 CMF table.
     Vec3   planckColor(double T) const;
 
     Config cfg_;
     Kerr   bh_;
     Camera camera_;
 
-    // Grandeurs précalculées.
+    // Precomputed quantities.
     double isco_ = 0.0;
     double rPlus_ = 0.0;
     double rObs_ = 0.0;
-    double diskShapeMax_ = 1.0;   // normalisation du flux de Page-Thorne
-    double obsLapse_ = 1.0;       // tétrade ZAMO de la caméra : lapse α
-    double obsOmega_ = 0.0;       // tétrade ZAMO de la caméra : entraînement ω
+    double diskShapeMax_ = 1.0;   // normalisation of the Page-Thorne flux
+    double obsLapse_ = 1.0;       // ZAMO tetrad of the camera: lapse α
+    double obsOmega_ = 0.0;       // ZAMO tetrad of the camera: dragging ω
 
-    // Table température (K) -> couleur sRGB linéaire physique (loi de Planck
-    // intégrée contre les fonctions colorimétriques CIE 1931), normalisée à
-    // luminance Y = 1 pour la température de pic du disque.
+    // Temperature (K) -> physical linear sRGB colour table (Planck law
+    // integrated against the CIE 1931 colour matching functions), normalised
+    // to luminance Y = 1 at the peak temperature of the disc.
     std::vector<Vec3> tempLUT_;
     double lutTmin_ = 800.0, lutTmax_ = 40000.0, lutInvStep_ = 0.0;
 
-    // État d'animation courant (rotation du disque + orbite caméra).
+    // Current animation state (disc rotation + camera orbit).
     double animTime_ = 0.0;
     double animAzimuth_ = 0.0;
 
-    // Rayon de référence de la texture (pic du flux) : normalise la rotation.
+    // Reference radius of the texture (flux peak): normalises the rotation.
     double diskPeakR_ = 6.0;
 
-    // Texture équirectangulaire d'arrière-plan (BMP 24 bits), si chargée.
-    std::vector<float> skyTex_;       // RGB linéaire, taille 3*skyW_*skyH_
+    // Equirectangular background texture (24-bit BMP), if loaded.
+    std::vector<float> skyTex_;       // linear RGB, size 3*skyW_*skyH_
     int skyW_ = 0, skyH_ = 0;
     bool skyLoaded_ = false;
 };

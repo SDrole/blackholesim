@@ -44,18 +44,18 @@ class LiveTests(unittest.TestCase):
         record = window.records["torus_half_96"]
         curve = ("96x64", "T", "poloidal", "Global")
         wait_until(lambda: len(record.series.get(curve, ())) >= 3 and record.map is not None)
-        self.assertEqual(record.status, "En cours")
+        self.assertEqual(record.status, "Running")
         self.assertTrue(0 < record.x < .5)
-        self.assertIn(("96x64", "T", "rho_mean", "Atmosphère"), record.values)
+        self.assertIn(("96x64", "T", "rho_mean", "Atmosphere"), record.values)
         self.assertEqual(len(record.map[2]), record.map[0]*record.map[1])
         window.stop()
         wait_until(lambda: window.worker is None)
-        self.assertEqual(record.status, "Interrompu")
+        self.assertEqual(record.status, "Interrupted")
         choice = next(k for k,v in window.programs.items() if v == ["grmhd_s1"])
         window.preset.set(choice)
         window.launch()
         wait_until(lambda: window.worker is None)
-        self.assertEqual(window.records["grmhd_s1"].status, "Réussi")
+        self.assertEqual(window.records["grmhd_s1"].status, "Passed")
 
 
 if __name__=="__main__":

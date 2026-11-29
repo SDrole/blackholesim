@@ -6,9 +6,9 @@
 namespace bhsim {
 
 // -----------------------------------------------------------------------------
-// Tampon image RGB en virgule flottante (linéaire, HDR). L'écriture applique le
+// Floating-point RGB image buffer (linear, HDR). Writing applies the
 // tone-mapping ACES filmic puis l'encodage gamma 2.2 (sRGB).
-//   - PPM (P6) : format graphique standard, sans dépendance.
+//   - PPM (P6): standard graphics format, no dependency.
 //   - BMP (24 bits) : s'ouvre nativement sous Windows.
 // -----------------------------------------------------------------------------
 class Image {
@@ -21,24 +21,24 @@ public:
 
     void setPixel(int i, int j, double r, double g, double b);
 
-    // Convolue l'image HDR linéaire par une fonction d'étalement de point (PSF)
-    // gaussienne, à mélange pondéré (haloWeight < 1 => énergie conservée, pas
-    // ajoutée). Modélise la réponse d'un instrument réel (diffraction + diffusion),
-    // pas un effet artistique : voir Config::glow*.
+    // Convolves the linear HDR image with a Gaussian point spread function
+    // (PSF), with weighted mixing (haloWeight < 1 => energy conserved, not
+    // added). Models the response of a real instrument (diffraction + scattering),
+    // not an artistic effect: see Config::glow*.
     void applyPointSpreadFunction(double haloRadiusFrac, double haloWeight);
 
     bool writePPM(const std::string& path) const;
     bool writeBMP(const std::string& path) const;
 
 private:
-    // Résout un pixel linéaire HDR en RGB 8 bits affichables (tone-map + gamma).
+    // Resolves a linear HDR pixel into displayable 8-bit RGB (tone map + gamma).
     void resolve(int i, int j, uint8_t& r, uint8_t& g, uint8_t& b) const;
 
     int width_ = 0, height_ = 0;
-    std::vector<double> data_;        // 3 * width * height, RGB linéaire
+    std::vector<double> data_;        // 3 * width * height, linear RGB
 };
 
-// --- Export de matrices scientifiques au format CSV (lignes j, colonnes i) ---
+// --- Export of scientific matrices as CSV (rows j, columns i) ---
 bool writeMatrixCSV(const std::string& path,
                     const std::vector<double>& data, int width, int height);
 bool writeMatrixCSV(const std::string& path,

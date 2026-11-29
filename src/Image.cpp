@@ -8,19 +8,19 @@ namespace bhsim {
 
 namespace {
 
-// Encodage final d'un canal display-référencé ∈ [0,1] : correction gamma 2.2
-// (espace linéaire de calcul -> espace sRGB de l'écran) puis quantification 8 bits.
+// Final encoding of a display-referred channel ∈ [0,1]: gamma 2.2 correction
+// (linear working space -> sRGB screen space) then 8-bit quantisation.
 uint8_t encode(double c) {
     c = std::clamp(c, 0.0, 1.0);
     return static_cast<uint8_t>(std::lround(std::pow(c, 1.0 / 2.2) * 255.0));
 }
 
-// Tone-mapping ACES filmic *complet* (fit de Stephen Hill / Narkowicz 2016) :
-// l'image HDR sRGB-linéaire est transformée dans l'espace ACEScg via la matrice
-// d'entrée RRT, passée dans la courbe RRT∘ODT, puis ramenée en sRGB par la matrice
-// de sortie ODT. Contrairement à l'approximation mono-canal, ce pipeline matriciel
-// préserve la teinte des très hautes lumières : le côté gauche (beaming Doppler
-// intense) révèle la texture du plasma au lieu de saturer en un bloc blanc « brûlé ».
+// *Full* ACES filmic tone mapping (fit by Stephen Hill / Narkowicz 2016):
+// the linear-sRGB HDR image is transformed into ACEScg space through the RRT
+// input matrix, passed through the RRT∘ODT curve, then brought back to sRGB by
+// the ODT output matrix. Unlike the single-channel approximation, this matrix
+// pipeline preserves the hue of the very bright highlights: the left side
+// (intense Doppler beaming) reveals the plasma texture instead of saturating
 struct RGB { double r, g, b; };
 
 RGB matMul(const double m[3][3], const RGB& v) {
@@ -53,8 +53,8 @@ RGB acesFitted(RGB c) {
     return c;
 }
 
-// Flou gaussien séparable (2 passes 1D, bords par répétition du pixel de bord),
-// noyau tronqué à ±3σ. Utilisé comme fonction d'étalement de point (PSF).
+// Separable Gaussian blur (two 1D passes, edges by repeating the border pixel),
+// kernel truncated at ±3σ. Used as the point spread function (PSF).
 void gaussianBlur(std::vector<double>& data, int w, int h, double sigma) {
     const int radius = std::max(1, static_cast<int>(std::ceil(sigma * 3.0)));
     std::vector<double> kernel(2 * radius + 1);
@@ -143,7 +143,7 @@ void Image::resolve(int i, int j, uint8_t& r, uint8_t& g, uint8_t& b) const {
     const size_t idx = (static_cast<size_t>(j) * width_ + i) * 3;
     const double lr = data_[idx + 0], lg = data_[idx + 1], lb = data_[idx + 2];
 
-    // HDR linéaire -> ACES filmic complet (matriciel) -> gamma 2.2 -> 8 bits sRGB.
+    // Linear HDR -> full ACES filmic (matrix) -> gamma 2.2 -> 8-bit sRGB.
     const RGB tm = acesFitted({ lr, lg, lb });
     r = encode(tm.r);
     g = encode(tm.g);
@@ -169,7 +169,7 @@ bool Image::writeBMP(const std::string& path) const {
     std::ofstream os(path, std::ios::binary);
     if (!os) return false;
 
-    const int rowSize  = (width_ * 3 + 3) & ~3;          // lignes alignées sur 4 octets
+    const int rowSize  = (width_ * 3 + 3) & ~3;          // rows aligned on 4 bytes
     const uint32_t dataSize = static_cast<uint32_t>(rowSize) * height_;
     const uint32_t fileSize = 54 + dataSize;
 
@@ -177,7 +177,7 @@ bool Image::writeBMP(const std::string& path) const {
     os.put('B'); os.put('M');
     putLE32(os, fileSize);
     putLE32(os, 0);
-    putLE32(os, 54);                                     // offset des données
+    putLE32(os, 54);                                     // data offset
     // BITMAPINFOHEADER (40 octets)
     putLE32(os, 40);
     putLE32(os, static_cast<uint32_t>(width_));

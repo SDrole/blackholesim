@@ -31,7 +31,7 @@ def main():
     signed = np.min(energies) < 0
     norm = SymLogNorm(low, vmin=-high, vmax=high) if signed else LogNorm(low, high)
     fig, axes = plt.subplots(1, 2, figsize=(9, 5.8), sharey=True, layout="constrained")
-    for ax, energy, title in zip(axes, energies, ("Plancher thermique", "Réparation d’inversion")):
+    for ax, energy, title in zip(axes, energies, ("Thermal floor", "Inversion repair")):
         ax.set_facecolor("#eeeeee")
         im = ax.pcolormesh(re * np.sin(te), re * np.cos(te), np.ma.masked_equal(energy, 0),
                            norm=norm, cmap="RdBu_r" if signed else "inferno")
@@ -42,9 +42,9 @@ def main():
                xlabel="r sin θ / M")
     axes[0].set_ylabel("r cos θ / M")
     axes[0].legend([Line2D([], [], color="#248395"), Line2D([], [], color="#248395", ls="--")],
-                   ["Surface initiale", "Bord du cœur"], loc="upper left", fontsize=8)
+                   ["Initial surface", "Edge of the core"], loc="upper left", fontsize=8)
     fig.colorbar(im, ax=axes, orientation="horizontal", shrink=.78, extend="min",
-                 label="Énergie de Killing ajoutée par unité de volume propre")
+                 label="Killing energy added per unit proper volume")
     fig.savefig(args.output, dpi=160)
 
 

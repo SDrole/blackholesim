@@ -21,24 +21,24 @@ EXTRA = {
     "torus_192": ("192", "0.125"),
 }
 NAMES = {
-    "grmhd_s1": "Grille et géométrie de Kerr", "grmhd_s1_consolidation": "Oracles de géométrie",
-    "grmhd_s2": "Récupération du fluide", "grmhd_s3": "Chocs hydro et HDF5",
-    "grmhd_s4_bondi": "Accrétion de Bondi–Michel", "grmhd_s4_bondi_counter_control": "Bondi · source retirée",
-    "grmhd_s4_torus": "Équilibre du tore hydro", "grmhd_s4_torus_counter_control": "Tore · source réduite",
-    "grmhd_s5_magnetic": "Conversions magnétiques", "grmhd_s5_ct": "Transport contraint",
-    "grmhd_s5_shocks": "Chocs magnétisés", "grmhd_s5_fans": "Alfvén et raréfactions",
-    "grmhd_s5_kerr": "Magnétisme en Kerr", "grmhd_s6_limits": "Planchers et frontières",
-    "grmhd_s6_ring": "Anneau périodique", "grmhd_s7_loop_smoke": "Tore · sensibilité au plancher",
-    "grmhd_s7_repair_control": "Tore · réparation doublée", "grmhd_s7_mri_column": "Croissance MRI locale",
-    "torus_floor_96": "Tore 96×64 · plancher · T/8", "torus_heat_96": "Tore 96×64 · réparation · T/8",
-    "torus_half_96": "Tore 96×64 · réparation · T/2", "torus_192": "Tore 192×128 · nominal · T/8",
+    "grmhd_s1": "Kerr grid and geometry", "grmhd_s1_consolidation": "Geometry oracles",
+    "grmhd_s2": "Fluid recovery", "grmhd_s3": "Hydrodynamic shocks and HDF5",
+    "grmhd_s4_bondi": "Bondi–Michel accretion", "grmhd_s4_bondi_counter_control": "Bondi · source removed",
+    "grmhd_s4_torus": "Hydrodynamic torus equilibrium", "grmhd_s4_torus_counter_control": "Torus · source reduced",
+    "grmhd_s5_magnetic": "Magnetic conversions", "grmhd_s5_ct": "Constrained transport",
+    "grmhd_s5_shocks": "Magnetised shocks", "grmhd_s5_fans": "Alfvén and rarefactions",
+    "grmhd_s5_kerr": "Magnetism in Kerr", "grmhd_s6_limits": "Floors and boundaries",
+    "grmhd_s6_ring": "Periodic ring", "grmhd_s7_loop_smoke": "Torus · floor sensitivity",
+    "grmhd_s7_repair_control": "Torus · repair doubled", "grmhd_s7_mri_column": "Local MRI growth",
+    "torus_floor_96": "Torus 96×64 · floor · T/8", "torus_heat_96": "Torus 96×64 · repair · T/8",
+    "torus_half_96": "Torus 96×64 · repair · T/2", "torus_192": "Torus 192×128 · nominal · T/8",
 }
 
 
 def discover(build):
     cache = (build / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
     if not re.search(r"^BHSIM_CUDA:BOOL=(OFF|FALSE|0|NO)$", cache, re.M | re.I):
-        raise ValueError("Ce build doit être configuré avec -DBHSIM_CUDA=OFF.")
+        raise ValueError("This build must be configured with -DBHSIM_CUDA=OFF.")
     env = dict(os.environ, BHSIM_LIVE="1")
     hdf = re.search(r"^HDF5_ROOT:[^=]+=(.+)$", cache, re.M)
     if hdf and os.name == "nt":
@@ -52,7 +52,7 @@ def discover(build):
         data = subprocess.check_output(cmd, env=env, creationflags=HIDDEN, stderr=subprocess.STDOUT)
     tests = {t["name"]: t.get("command", []) for t in json.loads(data)["tests"] if t["name"].startswith("grmhd_")}
     if not tests:
-        raise ValueError("Aucun test GRMHD enregistré dans ce build.")
+        raise ValueError("No GRMHD test registered in this build.")
     return tests, env
 
 
@@ -75,7 +75,7 @@ class Worker:
             try:
                 self.log.write(f"{now-self.started:10.3f}  {key or 'campagne'}  {kind}  {value}\n")
             except OSError as exc:
-                self.events.put(("notice","","Journal sur disque : "+str(exc),now))
+                self.events.put(("notice","","Log on disk: "+str(exc),now))
                 self.log.close()
                 self.log=None
         self.events.put((kind, key, value, now))
@@ -102,13 +102,13 @@ class Worker:
         key = self.keys[0] if direct else ""
         try:
             try:
-                folder=self.build/"observatoire"
+                folder=self.build/"observatory"
                 folder.mkdir(exist_ok=True)
                 self.log_path=folder/f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns()}.log"
                 self.log=self.log_path.open("x",encoding="utf-8",buffering=1)
                 self.send("notice",value="Journal local : "+str(self.log_path))
             except OSError as exc:
-                self.send("notice",value="Journal sur disque indisponible : "+str(exc))
+                self.send("notice",value="Log on disk unavailable: "+str(exc))
             if direct:
                 command = self.tests["grmhd_s7_loop_smoke"]
                 if not command:
@@ -167,18 +167,18 @@ class Worker:
                         if result:
                             finished.add(result[1])
                             self.send("line", result[1], line)
-                            verdict="Réussi" if result[2].startswith("Passed") else "Échec"
-                            self.send("end", result[1], "Interrompu" if self.cancel.is_set() else verdict)
+                            verdict="Passed" if result[2].startswith("Passed") else "Failed"
+                            self.send("end", result[1], "Interrupted" if self.cancel.is_set() else verdict)
                             key = ""
                             continue
                         line = re.sub(r"^\d+: ?", "", line)
                     self.send("line", key, line)
             code = p.wait()
             if not direct and not code and not self.cancel.is_set() and finished!=set(self.keys):
-                self.send("error",key,"CTest a terminé sans fournir le verdict de tous les tests demandés.")
+                self.send("error",key,"CTest finished without giving the verdict of every requested test.")
                 code=1
             if direct and not self.cancel.is_set():
-                self.send("end", key, "Réussi" if code == 0 else "Échec")
+                self.send("end", key, "Passed" if code == 0 else "Failed")
             self.send("exit", value=code)
         except (OSError, ValueError, KeyError) as exc:
             self.send("error", key, str(exc))

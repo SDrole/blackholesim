@@ -1,19 +1,20 @@
 // -----------------------------------------------------------------------------
-// S2 — Validation de la conversion primitives <-> conservées (hydro pur).
+// S2 - Validation of the primitive <-> conserved conversion (pure hydro).
 //
-// Leçon de S1 appliquée : un round-trip P->U->P est NÉCESSAIRE mais PAS
-// SUFFISANT — il peut s'auto-confirmer si les deux fonctions partagent une
-// erreur commune. La suite est donc structurée en trois blocs :
+// The lesson of S1 applied: a P->U->P round trip is NECESSARY but NOT
+// SUFFICIENT - it can confirm itself if the two functions share a common
+// error. The suite is therefore structured in three blocks:
 //
-//   A. Round-trip massif (déterministe + aléatoire), avec analyse de l'erreur
-//      EN FONCTION du régime (W, thermodynamique) plutôt qu'un seuil aveugle.
-//   B. Tests INDÉPENDANTS : identités analytiques vérifiées directement sur
-//      l'état conservé, formes closes inversibles à la main, et référence
-//      `long double` qui ne partage pas l'arithmétique du code testé.
-//   C. Limites physiques connues, retrouvées quantitativement.
+//   A. Massive round trip (deterministic + random), with an analysis of the
+//      error AS A FUNCTION of the regime (W, thermodynamics) rather than a
+//      blind threshold.
+//   B. INDEPENDENT tests: analytic identities checked directly on the
+//      conserved state, closed forms invertible by hand, and a `long double`
+//      reference that does not share the arithmetic of the code under test.
+//   C. Known physical limits, recovered quantitatively.
 //
-// Aucun plancher correctif : les domaines mal conditionnés sont MESURÉS et
-// DOCUMENTÉS, pas masqués.
+// No corrective floor: the badly conditioned domains are MEASURED and
+// DOCUMENTED, not masked.
 // -----------------------------------------------------------------------------
 #include "Fluid.hpp"
 #include "EOS.hpp"
@@ -42,8 +43,8 @@ void reportBool(const char* name, bool ok, const char* detail = nullptr) {
     if (!ok) ++g_failures;
 }
 
-// Générateur déterministe (xorshift) : reproductible d'une exécution à l'autre,
-// indispensable pour qu'un échec soit rejouable.
+// Deterministic generator (xorshift): reproducible from one run to the next,
+// indispensable for a failure to be replayable.
 struct Rng {
     uint64_t s;
     explicit Rng(uint64_t seed) : s(seed ? seed : 0x9E3779B97F4A7C15ull) {}
@@ -62,7 +63,7 @@ double relErr(double a, double b) {
 }
 
 // =============================================================================
-//  BLOC A — round-trip massif, avec analyse par régime
+//  BLOCK A - massive round trip, with a per-regime analysis
 // =============================================================================
 
 struct RegimeStats {
@@ -71,9 +72,9 @@ struct RegimeStats {
     double worstResidual = 0.0;
     int    worstIters = 0;
     long long n = 0, bisections = 0;
-    // Distinction ESSENTIELLE : un échec algorithmique (bracket, convergence)
-    // est inacceptable ; une limite de conditionnement (u<0 par annulation)
-    // est une propriété de la formulation conservative, à documenter.
+    // An ESSENTIAL distinction: an algorithmic failure (bracket, convergence)
+    // is unacceptable; a conditioning limit (u<0 by cancellation) is a
+    // property of the conservative formulation, to be documented.
     long long algoFailures = 0;
     long long conditioningLimited = 0;
     long long byReason[8] = {0,0,0,0,0,0,0,0};   // ventilation par RecoveryFailure
@@ -88,7 +89,7 @@ void runRoundTrip(RegimeStats& st, const IdealGasEOS& eos,
         P0.rho = rng.logUniform(rhoLo, rhoHi);
         P0.u   = rng.logUniform(uLo, uHi);
 
-        // Direction de vitesse arbitraire, uniforme sur la sphère.
+        // Arbitrary velocity direction, uniform on the sphere.
         const double W = rng.logUniform(WLo, WHi);
         const double utot = std::sqrt(std::max(W * W - 1.0, 0.0));
         const double cth = 2.0 * rng.uniform() - 1.0;
@@ -108,10 +109,10 @@ void runRoundTrip(RegimeStats& st, const IdealGasEOS& eos,
             const int ri = static_cast<int>(stt.failure);
             if (ri >= 0 && ri < 8) ++st.byReason[ri];
             if (st.algoFailures == 0 && st.conditioningLimited == 0) {
-                // Capture du PREMIER cas en echec : diagnostic, pas devinette.
+                // Capture of the FIRST failing case: diagnosis, not guesswork.
                 const double W0 = lorentzFactor(P0);
-                std::printf("         [1er echec de ce regime] rho=%.6e u=%.6e u/rho=%.2e W=%.6e\n"
-                            "            D=%.10e tau=%.10e |S|=%.10e  E-|S|=%.3e  raison=%s\n",
+                std::printf("         [1st failure of this regime] rho=%.6e u=%.6e u/rho=%.2e W=%.6e\n"
+                            "            D=%.10e tau=%.10e |S|=%.10e  E-|S|=%.3e  reason=%s\n",
                             P0.rho, P0.u, P0.u / P0.rho, W0, U.D, U.tau,
                             std::sqrt(U.S[0]*U.S[0]+U.S[1]*U.S[1]+U.S[2]*U.S[2]),
                             (U.tau + U.D) - std::sqrt(U.S[0]*U.S[0]+U.S[1]*U.S[1]+U.S[2]*U.S[2]),
@@ -124,8 +125,8 @@ void runRoundTrip(RegimeStats& st, const IdealGasEOS& eos,
             continue;
         }
         if (stt.usedBisection) ++st.bisections;
-        // Succès signalé « froid à la précision machine » : ce n'est PAS un
-        // échec, mais S3 doit pouvoir les compter — on les recense ici aussi.
+        // A success flagged "cold at machine precision": this is NOT a
+        // failure, but S3 must be able to count them - we tally them here too.
         if (stt.coldAtMachinePrecision) ++st.conditioningLimited;
 
         st.worstRho = std::max(st.worstRho, relErr(P1.rho, P0.rho));
@@ -137,7 +138,7 @@ void runRoundTrip(RegimeStats& st, const IdealGasEOS& eos,
         st.worstResidual = std::max(st.worstResidual, stt.residual);
         st.worstIters = std::max(st.worstIters, stt.iterations);
 
-        // CONTRAINTE DURE : aucun état retourné ne doit violer la physique.
+        // HARD CONSTRAINT: no returned state may violate physics.
         if (!(P1.rho > 0.0) || !(P1.u >= 0.0) || !std::isfinite(stt.lorentzFactor)
             || stt.lorentzFactor < 1.0) {
             ++st.algoFailures;
@@ -151,12 +152,12 @@ void testRoundTripByRegime() {
 
     struct Cfg { const char* label; double rl, rh, ul, uh, wl, wh; };
     const Cfg cfgs[] = {
-        {"v faible      (W-1 ~ 1e-8..1e-4)", 1e-6, 1e6, 1e-8, 1e6, 1.0 + 1e-8, 1.0 + 1e-4},
-        {"moderement rel(W 1.01..2)       ", 1e-6, 1e6, 1e-8, 1e6, 1.01, 2.0},
-        {"relativiste   (W 2..20)         ", 1e-6, 1e6, 1e-8, 1e6, 2.0, 20.0},
+        {"low v         (W-1 ~ 1e-8..1e-4)", 1e-6, 1e6, 1e-8, 1e6, 1.0 + 1e-8, 1.0 + 1e-4},
+        {"mildly rel.   (W 1.01..2)       ", 1e-6, 1e6, 1e-8, 1e6, 1.01, 2.0},
+        {"relativistic  (W 2..20)         ", 1e-6, 1e6, 1e-8, 1e6, 2.0, 20.0},
         {"ultrarel.     (W 20..1000)      ", 1e-6, 1e6, 1e-8, 1e6, 20.0, 1000.0},
-        {"froid         (u/rho ~ 1e-10)   ", 1e-3, 1e3, 1e-13, 1e-7, 1.0 + 1e-6, 50.0},
-        {"chaud         (u/rho >> 1)      ", 1e-3, 1e3, 1e3, 1e9, 1.0 + 1e-6, 50.0},
+        {"cold          (u/rho ~ 1e-10)   ", 1e-3, 1e3, 1e-13, 1e-7, 1.0 + 1e-6, 50.0},
+        {"hot           (u/rho >> 1)      ", 1e-3, 1e3, 1e3, 1e9, 1.0 + 1e-6, 50.0},
     };
     for (const Cfg& c : cfgs) {
         RegimeStats st; st.label = c.label;
@@ -164,9 +165,9 @@ void testRoundTripByRegime() {
         regimes.push_back(st);
     }
 
-    std::printf("       round-trip P->U->P par regime (20000 cas chacun) :\n");
+    std::printf("       round trip P->U->P per regime (20000 cases each):\n");
     std::printf("         %-34s %-10s %-10s %-10s %-6s %-7s %s\n",
-                "regime", "err rho", "err u", "err v", "iters", "ech.algo", "cond.");
+                "regime", "err rho", "err u", "err v", "iters", "algo.fail", "cond.");
     double worstAll = 0.0;
     long long totalAlgo = 0, totalCond = 0;
     for (const RegimeStats& s : regimes) {
@@ -177,43 +178,43 @@ void testRoundTripByRegime() {
         totalAlgo += s.algoFailures;
         totalCond += s.conditioningLimited;
     }
-    // L'erreur sur `u` est traitée séparément : c'est la quantité intrinsèquement
-    // la plus mal conditionnée (voir bloc dédié plus bas).
-    // Ventilation des échecs par raison : ne pas se contenter d'un compteur
-    // global, il faut savoir SI c'est algorithmique ou du conditionnement.
+    // The error on `u` is handled separately: it is the intrinsically worst
+    // conditioned quantity (see the dedicated block below).
+    // Breakdown of the failures by reason: a global counter is not enough, we
+    // need to know WHETHER it is algorithmic or conditioning.
     long long agg[8] = {0,0,0,0,0,0,0,0};
     for (const RegimeStats& s : regimes)
         for (int i = 0; i < 8; ++i) agg[i] += s.byReason[i];
     bool anyReason = false;
     for (int i = 1; i < 8; ++i) if (agg[i] > 0) anyReason = true;
     if (anyReason) {
-        std::printf("       ventilation des echecs par raison :\n");
+        std::printf("       breakdown of the failures by reason:\n");
         for (int i = 1; i < 8; ++i)
             if (agg[i] > 0)
                 std::printf("         %-46s %lld\n",
                             toString(static_cast<RecoveryFailure>(i)), agg[i]);
     }
 
-    report("A1 round-trip : rho et vitesse sur tous les regimes", worstAll, 1e-9);
-    reportBool("A2a AUCUN echec algorithmique (bracket/convergence)",
+    report("A1 round trip: rho and velocity over all regimes", worstAll, 1e-9);
+    reportBool("A2a NO algorithmic failure (bracket/convergence)",
                totalAlgo == 0,
-               totalAlgo == 0 ? "0 echec algorithmique" : "echecs algorithmiques presents");
-    std::printf("       -> %lld cas signales 'coldAtMachinePrecision' : succes NON FATAL\n"
-                "          (converged=true, failure=None, u=0 = meilleur etat\n"
-                "          representable). Comptabilises pour que S3 decide de sa\n"
-                "          politique de planchers en connaissance de cause.\n", totalCond);
+               totalAlgo == 0 ? "0 algorithmic failure" : "algorithmic failures present");
+    std::printf("       -> %lld cases flagged 'coldAtMachinePrecision': NON-FATAL success\n"
+                "          (converged=true, failure=None, u=0 = best representable\n"
+                "          state). Tallied so that S3 can decide its floor policy\n"
+                "          knowingly.\n", totalCond);
 }
 
-// A3 — conditionnement de `u` : mise en évidence quantitative.
-// Physique du problème : u est reconstruit comme une DIFFÉRENCE entre l'énergie
-// totale et (masse au repos + énergie cinétique). Quand u/ρ << W², cette
-// différence est petite devant ses termes -> annulation catastrophique
-// INHÉRENTE à la formulation, pas un défaut de l'algorithme. On la mesure au
-// lieu de la masquer.
+// A3 - conditioning of `u`: quantitative demonstration.
+// Physics of the problem: u is reconstructed as a DIFFERENCE between the total
+// energy and (rest mass + kinetic energy). When u/ρ << W², this difference is
+// small compared with its terms -> catastrophic cancellation INHERENT to the
+// formulation, not a defect of the algorithm. We measure it instead of masking
+// it.
 void testInternalEnergyConditioning() {
     const IdealGasEOS eos(4.0 / 3.0);
-    std::printf("       conditionnement de u : err(u) selon W et u/rho :\n");
-    std::printf("         %-12s %-14s %-12s %s\n", "W", "u/rho", "err rel u", "chiffres perdus");
+    std::printf("       conditioning of u: err(u) against W and u/rho:\n");
+    std::printf("         %-12s %-14s %-12s %s\n", "W", "u/rho", "err rel u", "digits lost");
 
     double worstWellConditioned = 0.0;
     for (double W : {1.0 + 1e-6, 1.1, 10.0, 100.0}) {
@@ -229,26 +230,26 @@ void testInternalEnergyConditioning() {
             if (!conservedToPrimitive(U, eos, P1, st)) continue;
             const double e = relErr(P1.u, P0.u);
             const double digits = (e > 0.0) ? -std::log10(std::max(e, 1e-300)) : 16.0;
-            std::printf("         %-12.4g %-14.0e %-12.2e ~%.1f chiffres restants\n",
+            std::printf("         %-12.4g %-14.0e %-12.2e ~%.1f digits remaining\n",
                         W, ratio, e, digits);
-            // Régime bien conditionné : gaz tiède/chaud à W modéré.
+            // Well-conditioned regime: lukewarm/hot gas at moderate W.
             if (ratio >= 1e-4 && W <= 10.0) worstWellConditioned = std::max(worstWellConditioned, e);
         }
     }
-    report("A3 err(u) dans le regime bien conditionne (u/rho>=1e-4, W<=10)",
+    report("A3 err(u) in the well-conditioned regime (u/rho>=1e-4, W<=10)",
            worstWellConditioned, 1e-10);
-    std::printf("       -> DOMAINE MAL CONDITIONNE DOCUMENTE (non masque) : fluide tres\n"
-                "          froid (u/rho <~ 1e-8) a W eleve. Inherent a la formulation\n"
-                "          conservative (u = difference de grands termes), pas un bug.\n");
+    std::printf("       -> BADLY CONDITIONED DOMAIN DOCUMENTED (not masked): very cold\n"
+                "          fluid (u/rho <~ 1e-8) at high W. Inherent to the conservative\n"
+                "          formulation (u = difference of large terms), not a bug.\n");
 }
 
 // =============================================================================
-//  BLOC B — tests INDÉPENDANTS (ne réutilisent pas primitiveToConserved)
+//  BLOCK B - INDEPENDENT tests (they do not reuse primitiveToConserved)
 // =============================================================================
 
-// B1 — identités analytiques vérifiées DIRECTEMENT sur l'état conservé.
-// On ne compare pas P1 à P0 : on vérifie que les relations structurelles
-// reliant D, S, τ, h, W sont satisfaites par le résultat de l'inversion.
+// B1 - analytic identities checked DIRECTLY on the conserved state.
+// We do not compare P1 with P0: we check that the structural relations linking
+// D, S, τ, h, W are satisfied by the result of the inversion.
 void testAnalyticIdentities() {
     const IdealGasEOS eos(5.0 / 3.0);
     Rng rng(0xA11CEull);
@@ -272,13 +273,13 @@ void testAnalyticIdentities() {
         if (!conservedToPrimitive(U, eos, P, st)) continue;
         ++g_casesRun;
 
-        // Reconstruction des identités À PARTIR DES PRIMITIVES RETOURNÉES,
-        // sans passer par primitiveToConserved.
+        // Reconstruction of the identities FROM THE RETURNED PRIMITIVES,
+        // without going through primitiveToConserved.
         const double Wr = std::sqrt(1.0 + P.utilde[0]*P.utilde[0]
                                         + P.utilde[1]*P.utilde[1]
                                         + P.utilde[2]*P.utilde[2]);
         const double p  = (eos.gamma() - 1.0) * P.u;
-        const double h  = 1.0 + (P.u + p) / P.rho;      // définition, pas l'EOS helper
+        const double h  = 1.0 + (P.u + p) / P.rho;      // the definition, not the EOS helper
 
         // (i)   D   = ρW
         worstD = std::max(worstD, relErr(P.rho * Wr, U.D));
@@ -287,21 +288,21 @@ void testAnalyticIdentities() {
             worstS = std::max(worstS, relErr(P.rho * h * Wr * P.utilde[i], U.S[i]));
         // (iii) τ   = ρhW² - p - D
         worstTau = std::max(worstTau, relErr(P.rho * h * Wr * Wr - p - U.D, U.tau));
-        // (iv)  W   = √(1+ũ²)  et cohérence avec le W rapporté par le statut
+        // (iv)  W   = √(1+ũ²)  and consistency with the W reported by the status
         worstW = std::max(worstW, relErr(st.lorentzFactor, Wr));
     }
-    report("B1a identite  D = rho W", worstD, 1e-12);
-    report("B1b identite  S_i = rho h W utilde_i", worstS, 1e-10);
-    report("B1c identite  tau = rho h W^2 - p - D", worstTau, 1e-9);
-    report("B1d coherence du facteur de Lorentz rapporte", worstW, 1e-14);
+    report("B1a identity  D = rho W", worstD, 1e-12);
+    report("B1b identity  S_i = rho h W utilde_i", worstS, 1e-10);
+    report("B1c identity  tau = rho h W^2 - p - D", worstTau, 1e-9);
+    report("B1d consistency of the reported Lorentz factor", worstW, 1e-14);
 }
 
-// B2 — formes CLOSES inversibles à la main : oracle totalement indépendant.
+// B2 - CLOSED forms invertible by hand: a fully independent oracle.
 void testClosedFormCases() {
     const IdealGasEOS eos(4.0 / 3.0);
 
-    // (a) Fluide au repos : W=1 => D=ρ et τ=u EXACTEMENT (résultat analytique).
-    //     On construit U à la main, sans primitiveToConserved.
+    // (a) Fluid at rest: W=1 => D=ρ and τ=u EXACTLY (analytic result).
+    //     We build U by hand, without primitiveToConserved.
     double worstRest = 0.0;
     for (double rho : {1e-6, 1e-2, 1.0, 1e3, 1e6}) {
         for (double u : {1e-8, 1e-2, 1.0, 1e4}) {
@@ -315,12 +316,12 @@ void testClosedFormCases() {
             worstRest = std::max(worstRest, std::fabs(P.utilde[0]) + std::fabs(P.utilde[1]) + std::fabs(P.utilde[2]));
         }
     }
-    report("B2a fluide au repos : D=rho, tau=u (forme close)", worstRest, 1e-12);
+    report("B2a fluid at rest: D=rho, tau=u (closed form)", worstRest, 1e-12);
 
-    // (b) Fluide FROID (u=0, p=0) : h=1, donc
+    // (b) COLD fluid (u=0, p=0): h=1, hence
     //        D = ρW ,  S = ρW ũ ,  τ = ρW(W-1) = D(W-1)
-    //     => ũ = |S|/D et W = √(1+ũ²) s'inversent EXPLICITEMENT.
-    //     Oracle purement algébrique, aucune itération.
+    //     => ũ = |S|/D and W = √(1+ũ²) invert EXPLICITLY.
+    //     A purely algebraic oracle, no iteration.
     double worstCold = 0.0;
     for (double rho : {1e-3, 1.0, 1e3}) {
         for (double Wt : {1.0 + 1e-9, 1.5, 10.0, 200.0}) {
@@ -333,18 +334,18 @@ void testClosedFormCases() {
             if (!conservedToPrimitive(U, eos, P, st)) { worstCold = 1.0; continue; }
             worstCold = std::max(worstCold, relErr(P.rho, rho));
             worstCold = std::max(worstCold, relErr(st.lorentzFactor, Wt));
-            // u doit être nul (ou négligeable devant ρ).
+            // u must be zero (or negligible compared with ρ).
             worstCold = std::max(worstCold, P.u / rho);
         }
     }
-    report("B2b fluide froid : inversion algebrique explicite", worstCold, 1e-9);
+    report("B2b cold fluid: explicit algebraic inversion", worstCold, 1e-9);
 }
 
-// B3 — référence LONG DOUBLE : l'oracle ne partage pas l'arithmétique du code.
-// On réimplémente l'inversion en `long double` avec une bisection pure (donc
-// un algorithme DIFFÉRENT : pas de Newton, pas de dérivée numérique) et on
-// compare. Un bug algébrique commun serait révélé ; une simple différence
-// d'arrondi ne l'est pas.
+// B3 - LONG DOUBLE reference: the oracle does not share the arithmetic of the
+// code. We reimplement the inversion in `long double` with a pure bisection
+// (hence a DIFFERENT algorithm: no Newton, no numerical derivative) and
+// compare. A common algebraic bug would be revealed; a mere rounding
+// difference is not.
 bool invertLongDouble(const ConservedState& U, long double gamma,
                       long double& rho, long double& u, long double& W) {
     const long double D = U.D;
@@ -374,7 +375,7 @@ bool invertLongDouble(const ConservedState& U, long double gamma,
     while (f(hi, rr, uu, WW) > 0.0L && guard++ < 300) hi *= 2.0L;
     if (f(lo, rr, uu, WW) < 0.0L) return false;
 
-    // Bisection pure : 200 itérations => bien au-delà de la précision du type.
+    // Pure bisection: 200 iterations => well beyond the precision of the type.
     for (int i = 0; i < 200; ++i) {
         const long double mid = 0.5L * (lo + hi);
         if (f(mid, rr, uu, WW) > 0.0L) lo = mid; else hi = mid;
@@ -415,25 +416,25 @@ void testLongDoubleReference() {
         worstRho = std::max(worstRho, relErr(P.rho, (double)lrho));
         worstW   = std::max(worstW,   relErr(st.lorentzFactor, (double)lW));
 
-        // Au lieu de découper arbitrairement en « bon » et « mauvais » régime,
-        // on teste que l'erreur RESPECTE LA BORNE DE CONDITIONNEMENT PRÉDITE
-        // — test bien plus fort, valable sur TOUS les régimes.
+        // Instead of carving arbitrarily into a "good" and a "bad" regime, we
+        // test that the error RESPECTS THE PREDICTED CONDITIONING BOUND - a far
+        // stronger test, valid over ALL regimes.
         //
-        // Analyse de propagation. u est reconstruit par
+        // Propagation analysis. u is reconstructed by
         //     u = [τ - D(W-1)]/W² - p(1 - 1/W²)
-        // L'erreur dominante vient de W : comme 1-v² ~ 1/W², l'arrondi ABSOLU
-        // de v² (~eps) y devient une erreur relative ~eps·W², d'où
+        // The dominant error comes from W: since 1-v² ~ 1/W², the ABSOLUTE
+        // rounding of v² (~eps) becomes a relative error ~eps·W² there, hence
         //     δW ~ ½·eps·W³.
-        // En dérivant,  ∂u/∂W ≈ -D/W² - 2u/W , donc
+        // Differentiating,  ∂u/∂W ≈ -D/W² - 2u/W , so
         //     δu ≈ (D/W² + 2u/W)·δW = ½·eps·(D·W + 2u·W²)
-        // soit, en relatif (avec D·W/u = ρW²/u ≡ κ) :
+        // that is, in relative terms (with D·W/u = ρW²/u ≡ κ):
         //     δu/u ≈ ½·eps·(κ + 2W²)
         //
-        // ⚠️ Le terme 2W² est ESSENTIEL et manquait dans une première version
-        // du modèle : il subsiste même pour κ → 0 (fluide très chaud), où la
-        // borne ½·eps·κ seule descendait SOUS l'epsilon machine — une borne
-        // qu'aucun calcul ne peut respecter. Symptôme : des rapports
-        // observé/prédit de 3,6e6 sur des cas pourtant parfaitement sains.
+        // The 2W² term is ESSENTIAL and was missing in a first version of the
+        // model: it survives even for κ → 0 (very hot fluid), where the bound
+        // ½·eps·κ alone fell BELOW the machine epsilon - a bound no
+        // computation can respect. Symptom: observed/predicted ratios of
+        // 3.6e6 on cases that were nonetheless perfectly healthy.
         const double eU = relErr(P.u, (double)lu);
         const double W0 = std::sqrt(1.0 + P0.utilde[0]*P0.utilde[0]
                                         + P0.utilde[1]*P0.utilde[1]
@@ -445,18 +446,19 @@ void testLongDoubleReference() {
         worstU = std::max(worstU, ratio);
         if (kappa > 1e10) { worstUillCond = std::max(worstUillCond, eU); ++illConditioned; }
     }
-    std::printf("       %d cas compares a la reference long double (bisection pure,\n"
-                "       algebre naive conservee pour l'independance)\n", compared);
-    report("B3a rho vs reference long double", worstRho, 1e-11);
-    report("B3c W   vs reference long double", worstW,   1e-11);
-    // Le critere porte sur le RAPPORT observe/predit : l'erreur doit rester
-    // dans un petit multiple de la borne de conditionnement, sur TOUS les cas.
-    // Le facteur 50 couvre la tolérance de convergence du solveur (1e-14 ~ 45 eps)
-    // et l'accumulation sur les quelques opérations de la chaîne.
-    report("B3b u : ecart / borne de conditionnement predite", worstU, 50.0);
-    std::printf("       -> rapport max observe/predit = %.2f  (borne 1/2*eps*(kappa+2W^2))\n"
-                "          %d cas a kappa > 1e10 (u sous le plancher numerique de la\n"
-                "          representation conservative), ecart max sur u = %.2e\n",
+    std::printf("       %d cases compared with the long double reference (pure bisection,\n"
+                "       naive algebra kept for independence)\n", compared);
+    report("B3a rho vs long double reference", worstRho, 1e-11);
+    report("B3c W   vs long double reference", worstW,   1e-11);
+    // The criterion bears on the observed/predicted RATIO: the error must stay
+    // within a small multiple of the conditioning bound, over ALL cases.
+    // The factor 50 covers the convergence tolerance of the solver
+    // (1e-14 ~ 45 eps) and the accumulation over the few operations of the
+    // chain.
+    report("B3b u: discrepancy / predicted conditioning bound", worstU, 50.0);
+    std::printf("       -> max observed/predicted ratio = %.2f  (bound 1/2*eps*(kappa+2W^2))\n"
+                "          %d cases at kappa > 1e10 (u below the numerical floor of the\n"
+                "          conservative representation), max discrepancy on u = %.2e\n",
                 worstU, illConditioned, worstUillCond);
 }
 
@@ -464,12 +466,13 @@ void testLongDoubleReference() {
 //  BLOC C — limites physiques connues
 // =============================================================================
 
-// C1 — limite newtonienne : pour v << 1 et u << ρ,
-//        τ -> u + ½ ρ v²   (énergie interne + cinétique)
-// On vérifie que la relation est retrouvée QUANTITATIVEMENT, à l'ordre attendu.
+// C1 - Newtonian limit: for v << 1 and u << ρ,
+//        τ -> u + ½ ρ v²   (internal + kinetic energy)
+// We check that the relation is recovered QUANTITATIVELY, at the expected
+// order.
 void testNewtonianLimit() {
     const IdealGasEOS eos(5.0 / 3.0);
-    std::printf("       limite newtonienne : tau vs (u + 1/2 rho v^2) :\n");
+    std::printf("       Newtonian limit: tau vs (u + 1/2 rho v^2):\n");
     double worstScaled = 0.0;
     for (double v : {1e-4, 1e-3, 1e-2}) {
         PrimitiveState P;
@@ -479,19 +482,19 @@ void testNewtonianLimit() {
         const ConservedState U = primitiveToConserved(P, eos);
         const double newtonian = P.u + 0.5 * P.rho * v * v;
         const double rel = std::fabs(U.tau - newtonian) / newtonian;
-        // L'écart doit être O(v²) relatif : on normalise pour vérifier l'ORDRE.
+        // The discrepancy must be relative O(v²): we normalise to check the ORDER.
         const double scaled = rel / (v * v);
-        std::printf("         v = %-8.0e  tau = %-12.6e  newtonien = %-12.6e  ecart/v^2 = %.3f\n",
+        std::printf("         v = %-8.0e  tau = %-12.6e  newtonian = %-12.6e  diff/v^2 = %.3f\n",
                     v, U.tau, newtonian, scaled);
         worstScaled = std::max(worstScaled, scaled);
     }
-    // Le rapport doit rester BORNÉ (O(1)) quand v -> 0 : preuve que l'écart
-    // est bien d'ordre v² et non d'ordre inférieur.
-    report("C1 limite newtonienne : ecart d'ordre v^2 (rapport borne)", worstScaled, 5.0);
+    // The ratio must stay BOUNDED (O(1)) as v -> 0: proof that the discrepancy
+    // really is of order v² and not of a lower order.
+    report("C1 Newtonian limit: discrepancy of order v^2 (bounded ratio)", worstScaled, 5.0);
 }
 
-// C2 — états inadmissibles : doivent être REJETÉS avec un diagnostic, jamais
-// « réparés » silencieusement.
+// C2 - inadmissible states: must be REJECTED with a diagnostic, never silently
+// "repaired".
 void testRejectionOfInvalidStates() {
     const IdealGasEOS eos(4.0 / 3.0);
     PrimitiveState P; RecoveryStatus st;
@@ -501,27 +504,27 @@ void testRejectionOfInvalidStates() {
     ConservedState u1; u1.D = -1.0; u1.tau = 1.0;
     ConservedState u2; u2.D = 1.0;  u2.tau = 1.0; u2.S[0] = 100.0;   // |S| >> E
     ConservedState u3; u3.D = std::nan(""); u3.tau = 1.0;
-    ConservedState u4; u4.D = 1.0; u4.tau = -0.9999;                  // E < D, pas d'energie
+    ConservedState u4; u4.D = 1.0; u4.tau = -0.9999;                  // E < D, no energy
 
     const Case cases[] = {
-        {"densite negative D<0",            u1, RecoveryFailure::NonPositiveDensity},
-        {"moment > energie (|S|>E)",        u2, RecoveryFailure::EnergyBelowMomentum},
-        {"entree NaN",                      u3, RecoveryFailure::NonFiniteInput},
-        {"energie insuffisante",            u4, RecoveryFailure::UnphysicalResult},
+        {"negative density D<0",            u1, RecoveryFailure::NonPositiveDensity},
+        {"momentum > energy (|S|>E)",        u2, RecoveryFailure::EnergyBelowMomentum},
+        {"NaN input",                      u3, RecoveryFailure::NonFiniteInput},
+        {"insufficient energy",            u4, RecoveryFailure::UnphysicalResult},
     };
-    std::printf("       rejet des etats conserves inadmissibles :\n");
+    std::printf("       rejection of the inadmissible conserved states:\n");
     for (const Case& c : cases) {
         const bool ok = conservedToPrimitive(c.U, eos, P, st);
         const bool rejected = !ok;
         std::printf("         %-32s -> %s (%s)\n", c.label,
-                    rejected ? "REJETE" : "ACCEPTE (!!)", toString(st.failure));
+                    rejected ? "REJECTED" : "ACCEPTED (!!)", toString(st.failure));
         if (!rejected) allRejected = false;
     }
-    reportBool("C2 tous les etats inadmissibles sont rejetes, non repares", allRejected);
+    reportBool("C2 all inadmissible states are rejected, not repaired", allRejected);
 }
 
-// C3 — stress massif à la frontière d'admissibilité (E légèrement > |S|),
-// là où v -> 1 et où l'inversion est la plus sollicitée.
+// C3 - massive stress at the admissibility boundary (E slightly > |S|), where
+// v -> 1 and where the inversion is most heavily exercised.
 void testNearAdmissibilityBoundary() {
     const IdealGasEOS eos(4.0 / 3.0);
     long long n = 0, ok = 0, unphysical = 0;
@@ -531,7 +534,7 @@ void testNearAdmissibilityBoundary() {
     for (double eps : {1e-3, 1e-6, 1e-9, 1e-12}) {
         for (double rho : {1e-3, 1.0, 1e3}) {
             for (double Wt : {10.0, 100.0, 1000.0}) {
-                // Fluide quasi froid à W élevé : E n'excède |S| que de peu.
+                // Nearly cold fluid at high W: E exceeds |S| only slightly.
                 const double ut = std::sqrt(Wt * Wt - 1.0);
                 PrimitiveState P0;
                 P0.rho = rho; P0.u = eps * rho;
@@ -550,30 +553,29 @@ void testNearAdmissibilityBoundary() {
             }
         }
     }
-    std::printf("       frontiere d'admissibilite : %lld cas, %lld converges, "
-                "%d iterations max, residu max %.2e\n", n, ok, maxIters, worstResidual);
-    reportBool("C3a aucun etat non physique retourne pres de la frontiere",
+    std::printf("       admissibility boundary: %lld cases, %lld converged, "
+                "%d max iterations, max residual %.2e\n", n, ok, maxIters, worstResidual);
+    reportBool("C3a no unphysical state returned near the boundary",
                unphysical == 0);
-    reportBool("C3b convergence sur toute la frontiere testee", ok == n);
+    reportBool("C3b convergence over the whole tested boundary", ok == n);
 }
 
 // =============================================================================
-//  BLOC D — le diagnostic de conditionnement « froid à la précision machine »
+//  BLOCK D - the conditioning diagnostic "cold at machine precision"
 // =============================================================================
 
-// D1 — INDISTINGUABILITÉ : un vrai u=0 et un u>0 sous le seuil produisent-ils
-// le même état conservé ?
+// D1 - INDISTINGUISHABILITY: do a true u=0 and a u>0 below the threshold
+// produce the same conserved state?
 //
-// Question posée par la peer review : plutôt que de PRÉTENDRE identifier
-// lequel des deux était l'état d'origine, on mesure si l'information subsiste
-// dans U. Méthode : construire les deux états, convertir en double, et
-// comparer les U bit à bit. Si les représentations sont identiques, AUCUN
-// algorithme ne peut les distinguer — c'est une limite d'information, pas
-// d'algorithme.
+// A question raised by the peer review: rather than CLAIMING to identify which
+// of the two was the original state, we measure whether the information
+// survives in U. Method: build both states, convert to double, and compare the
+// U bitwise. If the representations are identical, NO algorithm can
+// distinguish them - it is a limit of information, not of algorithm.
 void testColdIndistinguishability() {
     const IdealGasEOS eos(4.0 / 3.0);
-    std::printf("       U(u=0) vs U(u=delta) : a partir de quel delta les etats\n"
-                "       conserves deviennent-ils IDENTIQUES en double ?\n");
+    std::printf("       U(u=0) vs U(u=delta): from which delta onwards do the conserved\n"
+                "       states become IDENTICAL in double?\n");
     std::printf("         %-8s %-12s %-14s %-14s %s\n",
                 "W", "delta/rho", "dD (ulp)", "dS (ulp)", "dtau (ulp)");
 
@@ -592,12 +594,12 @@ void testColdIndistinguishability() {
             warm.u = d * cold.rho;
             const ConservedState Uwarm = primitiveToConserved(warm, eos);
 
-            // Écarts exprimés en ULP (unités du dernier bit) : la bonne
-            // mesure pour « ces deux doubles sont-ils le même nombre ? ».
+            // Discrepancies expressed in ULP (units in the last place): the
+            // right measure for "are these two doubles the same number?".
             auto ulps = [](double a, double b) {
                 const double m = std::max(std::fabs(a), std::fabs(b));
                 if (m == 0.0) return 0.0;
-                // ulp d'un double de magnitude m
+                // ulp of a double of magnitude m
                 const double ulp = std::nextafter(m, 1e308) - m;
                 return std::fabs(a - b) / std::max(ulp, 1e-300);
             };
@@ -613,25 +615,25 @@ void testColdIndistinguishability() {
         }
     }
 
-    reportBool("D1 existence d'un domaine strictement indistinguable",
+    reportBool("D1 existence of a strictly indistinguishable domain",
                foundIdentical,
-               foundIdentical ? "des etats u>0 donnent un U bit-a-bit identique a u=0"
-                              : "aucun cas identique trouve dans la plage testee");
-    std::printf("       -> CONCLUSION : pour delta/rho <= %.0e (dans la plage testee),\n"
-                "          U(u=delta) est BIT A BIT identique a U(u=0). La distinction\n"
-                "          est donc MATHEMATIQUEMENT IMPOSSIBLE apres conversion en\n"
-                "          double : ce n'est pas une limite de notre inversion. Le\n"
-                "          recovery retourne u=0 (meilleur etat representable) et pose\n"
-                "          coldAtMachinePrecision pour que S3 le sache.\n",
+               foundIdentical ? "states with u>0 give a U bitwise identical to u=0"
+                              : "no identical case found in the tested range");
+    std::printf("       -> CONCLUSION: for delta/rho <= %.0e (in the tested range),\n"
+                "          U(u=delta) is BITWISE identical to U(u=0). The distinction is\n"
+                "          therefore MATHEMATICALLY IMPOSSIBLE after conversion to\n"
+                "          double: it is not a limit of our inversion. The recovery\n"
+                "          returns u=0 (the best representable state) and sets\n"
+                "          coldAtMachinePrecision so that S3 knows.\n",
                 largestIndistinguishable);
 }
 
-// D2 — le drapeau est-il bien posé quand il faut, et SEULEMENT quand il faut ?
+// D2 - is the flag set when it should be, and ONLY when it should be?
 void testColdFlagSemantics() {
     const IdealGasEOS eos(4.0 / 3.0);
     PrimitiveState P; RecoveryStatus st;
 
-    // (a) Fluide franchement chaud : le drapeau NE DOIT PAS etre pose.
+    // (a) Clearly hot fluid: the flag MUST NOT be set.
     bool okWarm = true;
     for (double W : {1.0, 2.0, 20.0}) {
         PrimitiveState P0; P0.rho = 1.0; P0.u = 1.0;
@@ -641,11 +643,11 @@ void testColdFlagSemantics() {
         if (!conservedToPrimitive(U, eos, P, st)) { okWarm = false; continue; }
         if (st.coldAtMachinePrecision) okWarm = false;
     }
-    reportBool("D2a fluide chaud : drapeau NON pose", okWarm);
+    reportBool("D2a hot fluid: flag NOT set", okWarm);
 
-    // (b) Fluide exactement froid construit analytiquement : recovery reussit,
-    //     u = 0, et le drapeau EST pose (u=0 est ici indistinguable d'un
-    //     sous-seuil, on ne pretend pas trancher).
+    // (b) Exactly cold fluid built analytically: recovery succeeds, u = 0, and
+    //     the flag IS set (u=0 is here indistinguishable from a sub-threshold
+    //     value, we do not claim to decide).
     bool okCold = true;
     for (double W : {1.5, 10.0, 100.0}) {
         const double ut = std::sqrt(W * W - 1.0);
@@ -654,18 +656,18 @@ void testColdFlagSemantics() {
         U.S[0] = 1.0 * W * ut; U.S[1] = 0.0; U.S[2] = 0.0;
         U.tau = U.D * (W - 1.0);
         if (!conservedToPrimitive(U, eos, P, st)) { okCold = false; continue; }
-        // u doit être nul ou sous le plancher de résolution — on n'exige PAS
-        // u == 0.0 exactement : selon l'arrondi, f(0) peut sortir légèrement
-        // positif et l'itération normale rendre u ~ 1e-17. Ce qui compte est
-        // que u soit négligeable ET que le drapeau soit posé.
+        // u must be zero or below the resolution floor - we do NOT require
+        // u == 0.0 exactly: depending on rounding, f(0) may come out slightly
+        // positive and the normal iteration return u ~ 1e-17. What matters is
+        // that u be negligible AND that the flag be set.
         if (!(P.u / U.D < 1e-15)) okCold = false;
         if (!st.coldAtMachinePrecision) okCold = false;
         if (st.failure != RecoveryFailure::None) okCold = false;
         if (!st.converged) okCold = false;
     }
-    reportBool("D2b fluide froid : succes + u negligeable + drapeau + failure=None", okCold);
+    reportBool("D2b cold fluid: success + negligible u + flag + failure=None", okCold);
 
-    // (c) Fluide sous le seuil : meme traitement, drapeau pose, PAS d'echec.
+    // (c) Fluid below the threshold: same treatment, flag set, NO failure.
     bool okSub = true; int flagged = 0;
     for (double W : {50.0, 200.0}) {
         PrimitiveState P0; P0.rho = 1.0; P0.u = 1e-18;
@@ -676,43 +678,45 @@ void testColdFlagSemantics() {
         if (st.failure != RecoveryFailure::None) okSub = false;
         if (st.coldAtMachinePrecision) ++flagged;
     }
-    reportBool("D2c etat sous le seuil : succes non fatal, signale", okSub && flagged > 0);
-    std::printf("       -> le drapeau est un DIAGNOSTIC, pas un echec : converged=true,\n"
-                "          failure=None. S3 pourra compter ces cellules et decider.\n");
+    reportBool("D2c state below the threshold: non-fatal success, reported", okSub && flagged > 0);
+    std::printf("       -> the flag is a DIAGNOSTIC, not a failure: converged=true,\n"
+                "          failure=None. S3 will be able to count these cells and decide.\n");
 }
 
 }  // namespace
 
 int main() {
     std::printf("=====================================================================\n");
-    std::printf("  S2 : primitives <-> conservees, HYDRODYNAMIQUE RELATIVISTE PURE\n");
-    std::printf("       (aucun champ magnetique a ce stade)\n");
+    std::printf("  S2: primitives <-> conserved, PURE RELATIVISTIC HYDRODYNAMICS\n");
+    std::printf("       (no magnetic field at this stage)\n"
+);
     std::printf("=====================================================================\n");
 
-    std::printf("\n  BLOC A -- round-trip massif et conditionnement\n");
+    std::printf("\n  BLOCK A -- massive round trip and conditioning\n");
     testRoundTripByRegime();
     testInternalEnergyConditioning();
 
-    std::printf("\n  BLOC B -- oracles INDEPENDANTS\n");
+    std::printf("\n  BLOCK B -- INDEPENDENT oracles\n");
     testAnalyticIdentities();
     testClosedFormCases();
     testLongDoubleReference();
 
-    std::printf("\n  BLOC C -- limites physiques et robustesse\n");
+    std::printf("\n  BLOCK C -- physical limits and robustness\n");
     testNewtonianLimit();
     testRejectionOfInvalidStates();
     testNearAdmissibilityBoundary();
 
-    std::printf("\n  BLOC D -- diagnostic de conditionnement (froid a la precision machine)\n");
+    std::printf("\n  BLOCK D -- conditioning diagnostic (cold at machine precision)\n");
     testColdIndistinguishability();
     testColdFlagSemantics();
 
     std::printf("---------------------------------------------------------------------\n");
-    std::printf("  %lld cas testes au total.\n", g_casesRun);
+    std::printf("  %lld cases tested in total.\n", g_casesRun);
     if (g_failures == 0)
-        std::printf("  S2 VALIDE -- inversion hydro robuste, S3 peut demarrer.\n");
+        std::printf("  S2 VALIDATED -- robust hydro inversion, S3 can start.\n");
     else
-        std::printf("  %d ECHEC(S) -- S2 NON valide, ne pas demarrer S3.\n", g_failures);
+        std::printf("  %d FAILURE(S) -- S2 NOT validated, do not start S3.\n", g_failures);
+
     std::printf("=====================================================================\n");
     return g_failures == 0 ? 0 : 1;
 }
