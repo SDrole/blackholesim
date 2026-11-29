@@ -961,6 +961,174 @@ every declared number. It was not dropped.
 * None of this concerns the non-linear phase, which stays forbidden in 2D by
   Cowling's theorem.
 
+### Run 4 — nt=530, declared before being launched
+
+Runs 2 and 3 left convergence resting on two admissible grids, nt=318 and
+nt=424, where the protocol requires three. The grid that failed guard 1 is the
+**coarsest** of the three declared, so the sequence cannot be repaired
+downwards: it has to be extended upwards. Run 4 supplies that third admissible
+grid, and **this section fixes its reading rule, with every outcome, before it
+is launched**, so the rule is verifiable in the git history and cannot be
+adjusted to the result afterwards. It is the same device as commits `ed9239c`
+and `315a3fb`.
+
+**Nothing in the rule of `315a3fb` is modified by this section, and the
+per-band residual guard stays at 0.25.** What follows adds the outcomes that
+`315a3fb` did not have to foresee, because it did not know which grid would
+fail.
+
+**The run.** Same domain [10, 44], same dr = 0.25, so nr=136; only nt changes,
+to 530. Everything else is held at the Run 1 values: wedge ±0.7 rad,
+t_end = 300 M, seed 3e-6, λ = 3.6 M, k = 1.74533, 24 samples, tolerance 0.15.
+
+```
+grmhd_s7_mri_torus --measure --nt 530 --rin 10 --rout 44 --nr 136 --time 300 --tolerance 0.15 --verbose
+```
+
+That is 72,080 cells, dθ = 1.4/530 = 0.00264151, and cells per wavelength of
+97.5 / 80.2 / 68.2 as the band mean of the inner, middle and outer bands, a
+quarter more than nt=424 in each. Scaling the 3,289 s of Run 1 by (530/424)²
+gives about **86 min** on ten threads, the cell count and the step count each
+being proportional to nt. The nt=212 measurement showed that scaling to be
+optimistic by a third downwards in nt; upwards it should hold better, but the
+figure is an estimate and not a declared quantity.
+
+**Convergence will be read on nt=318, 424 and 530.** The nt=212 grid stays
+excluded by guard 1 and is not reinstated.
+
+#### Reading rule, fixed here before measurement
+
+**1. Guards at nt=530, unchanged from `315a3fb`.** Maximum logarithmic residual
+under 0.25 in each of the three bands, `missing` = 0 per band, relative ∇·B
+under 1e-12, and zero floors, zero repairs and zero ρ, W or σ ceiling in the
+core. **A grid that violates any of these is not read at all**, its fits being
+inadmissible. All four grids computed on this domain so far give exactly zero
+floors, zero repairs and zero ceilings in the core, and a relative ∇·B between
+4.76e-13 and 6.83e-13.
+
+**2. If every guard holds, the grid is admissible and the following are read,
+in this order.**
+
+* **2a. The declared physical gate moves to nt=530**, because the rule of
+  `315a3fb` sets it "on the median of the r = [16,18] band **at the finest
+  grid**", and nt=530 becomes the finest. Deviation from 1 must be under 0.15.
+  It is **not** re-anchored to nt=424 to keep the 0.0271 already in hand. That
+  0.0271 stays recorded as the nt=424 value.
+* **2b. Monotonicity.** The middle-band medians 0.954274 at nt=318 and
+  0.972932 at nt=424 must be continued: m(530) must **exceed 0.972932** and its
+  deviation from 1 must **decrease**, hence m(530) < 1.027068. A median below
+  0.972932, or above 1.027068, breaks the monotone approach and is a declared
+  failure of point 4 of `315a3fb`, to be written as such.
+* **2c. The three-point fit, and its prediction recorded in advance.** Fitting
+  A - B h^p on the three admissible grids with h = 1/nt, the observed order p
+  must lie in [1, 3] and the extrapolated limit must satisfy |A - 1| < 0.15.
+  On the two admissible grids alone the model already predicts m(530), and
+  that prediction is written here before the measurement:
+
+  | assumed order p | extrapolated A | predicted m(530) |
+  |---:|---:|---:|
+  | 1.0 | 1.0289 | 0.98413 |
+  | 1.5 | 1.0075 | 0.98277 |
+  | 2.0 | 0.9969 | 0.98157 |
+  | 2.5 | 0.9907 | 0.98051 |
+  | 3.0 | 0.9865 | 0.97958 |
+
+  With m(318) and m(424) fixed, p is a monotone function of m(530), so the
+  declared window p ∈ [1, 3] **is algebraically the same statement** as
+  **m(530) ∈ [0.97958, 0.98413]**. That is a window 0.0046 wide, declared
+  before the measurement, and it is the sharpest prediction this measurement
+  chain has made. A median outside it means **the three medians are not
+  described by a single power law**, which is to be recorded as a failure of
+  the convergence model. It is **not** a failure of criterion A: `315a3fb`
+  already states that this fit confirms and does not measure, three points for
+  three parameters leaving zero degrees of freedom, and that the verdict rests
+  on points 1 to 3. That subordination is not revised here, in either
+  direction — the fit cannot rescue the verdict and cannot sink it.
+* **2d. The outer band remains the discriminating one.** Its residual must
+  continue to fall, after 0.1637 at nt=318 and 0.1470 at nt=424. Any increase
+  is treated under point 3 below even when it stays under the 0.25 guard: it
+  would mean the reflected-wave signature is returning at higher resolution,
+  and it must be written down as such rather than tolerated because the gate
+  still passes.
+* **2e. The inner band's residual gets a third value.** It read 0.0597 at
+  nt=318 then 0.0653 at nt=424, a rise already recorded against the literal
+  heading of point 2 of `315a3fb`. Declared now, before seeing it: a value
+  above 0.0653 makes that a monotone degradation of the inner band's fit
+  quality under refinement, which must be recorded as an open failure of point
+  2 read literally and which forbids quoting any extrapolated limit for the
+  inner band; a value below 0.0653 makes the single rise at nt=424 scatter, and
+  that reading is then equally fixed in advance. **Either way this is not a
+  gate.** The only residual gate is the 0.25 of guard 1, and it is not moved.
+* **2f. The inner band's deviation gets a fourth value**, after 0.0288, 0.0480
+  and 0.0530. Declared now: if it keeps growing, the inner band is not
+  resolution-converged on this domain either, the 5.3 % quoted at nt=424 is not
+  a limit value, and no extrapolation of that band is quoted. Point 4 requires
+  a decreasing deviation of the **middle** band only, so this is a recorded
+  diagnostic and not a declared failure.
+
+**3. If any guard fails, nt=530 is inadmissible and is not read.** Its medians
+are not quoted as results, and no fit is performed on it. The declared
+consequence depends on which guard failed, and all five cases are fixed here.
+
+* **3a. Outer-band residual at or above 0.25.** It would have gone 0.1637,
+  0.1470, then at least 0.25 — **that is the inversion of [10, 26] reappearing
+  on [10, 44]**, which is exactly what point 2 of `315a3fb` was written to
+  catch. Declared consequence: **the boundary explanation of Run 1 is
+  incomplete**, the outer band's recovery at nt=424 cannot be attributed to the
+  boundary at r=44 alone, and the domain [10, 44] is itself put back in
+  question. This is the outcome that must fail if the Run 1 diagnosis is wrong,
+  and it is the counter-test Run 4 carries in itself.
+* **3b. Inner- or middle-band residual at or above 0.25.** Both have stayed at
+  or under 0.1378 on all four grids measured on this domain, so this would be
+  without precedent and would point at the scheme or at the fit window rather
+  than at a boundary. Declared consequence: criterion A stays not validated and
+  **the measurement chain itself is suspect**, to be diagnosed before any
+  further grid is computed.
+* **3c. `missing` above 0 in any band.** The maximum gain rises with
+  refinement, 8.32 at nt=212 then 13.9 at nt=318 and 16.1 at nt=424, so rings
+  are expected to keep producing fits. A missing ring would mean the declared
+  fit window, gain between e^0.6 and e^3.0 with at least 5 samples, no longer
+  brackets the growth at this resolution. Declared consequence: recorded as a
+  window problem and not as a physical result, exactly as the 1.08 of nt=106
+  was.
+* **3d. Relative ∇·B at or above 1e-12.** Declared consequence: inadmissible,
+  and constraint preservation at this resolution becomes the blocking issue,
+  ahead of criterion A.
+* **3e. Any nonzero floor, repair or ceiling in the core.** All four grids on
+  this domain give exactly zero. Declared consequence: recorded as the
+  resolution at which the core stops being clean, and criterion A stays not
+  validated.
+
+**4. No substitution, in any outcome.** If nt=530 is inadmissible, this rule
+does **not** permit falling back on the sequence 212, 318, 424, nor on a
+two-grid fit over 318 and 424, nor on relaxing the 0.25 guard, nor on moving
+the declared gate back to nt=424. Convergence would then still rest on two
+admissible grids, **criterion A would stay not validated**, and the next step
+would require a further run declared in advance in the same way as this one.
+
+**5. The verdict, in advance, for the one favourable outcome.** If every guard
+of point 1 holds at nt=530 and points 2a and 2b are met, then **convergence is
+established on three admissible grids on [10, 44] and S7 criterion A is
+declared valid on that domain**, with the extrapolation of 2c as a
+confirmation and not as a measurement. No other outcome produces that
+declaration.
+
+**The counter-test is unchanged and already in hand**: the nt=424 reference on
+[10, 26], same dr, same seed, same duration, differing only by the outer
+boundary, gives an outer residual of 0.4166 and the target returns `fail`.
+Moving the boundary stays the only change that separates a pass from a
+failure.
+
+**What Run 4 will not settle, whatever it returns.** `boundary_E/M0` will have
+a fourth value after 4.18e-3, 4.24e-3 and 4.27e-3, and still **no
+pre-declared threshold**, so it stays a recorded diagnostic. The monotone drift
+inside the outer band, 0.9714 to 0.8981 at nt=424 and 0.9234 to 0.8406 at
+nt=318, is not addressed. The absence of any guard on the spread of the ratios
+inside a band, which let the bimodal outer band of nt=212 reach a median at
+all, is recorded as a gap and is **not** repaired by this run. And none of this
+concerns the non-linear phase, which stays forbidden in 2D by Cowling's
+theorem.
+
 ### Remaining limits of this measurement
 
 * The middle band is not converged at 64.2 cells per vertical wavelength:
