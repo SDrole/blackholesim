@@ -808,6 +808,159 @@ r=19.125 to 0.8981 at r=20.875, is not addressed by these runs. And none of
 this concerns the non-linear phase, which stays forbidden in 2D by Cowling's
 theorem.
 
+### Runs 2 and 3 — result, read by the rule declared above
+
+Both grids were computed with the rule of the section above already in the git
+history, at commit `315a3fb`, and nothing in that rule was touched afterwards.
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 10 --rout 44 --nr 136 --time 300 --tolerance 0.15 --verbose
+grmhd_s7_mri_torus --measure --nt 212 --rin 10 --rout 44 --nr 136 --time 300 --tolerance 0.15 --verbose
+```
+
+`--tolerance 0.15` is passed explicitly because the default of the binary is
+0.5, the regression guard of the short CTest target; 0.15 is the value declared
+for Runs 2 and 3 and the one Run 1 used. Run sequentially on ten threads, each
+grid therefore getting the same resources as Run 1: 2,003 s at nt=318 and
+1,104 s at nt=212, against the announced 31 and 14 min. The (nt/424)² scaling
+holds at nt=318, 8 % low, and underestimates nt=212 by a third, the per-step
+cost not falling quite linearly in nt.
+
+| | nt=212 | nt=318 | nt=424 (Run 1) |
+|---|---:|---:|---:|
+| cells | 28,832 | 43,248 | 57,664 |
+| cells per λ, band mean, inner / middle / outer | 39.0 / 32.1 / 27.3 | 58.5 / 48.2 / 40.9 | 78.0 / 64.2 / 54.6 |
+| inner r=[13,15] median | 1.0288 | 1.0481 | 1.0530 |
+| middle r=[16,18] median | 0.8794 | 0.9543 | 0.9729 |
+| outer r=[19,21] median | 0.7569 | 0.8818 | 0.9339 |
+| max log residual, inner | 0.0625 | 0.0597 | 0.0653 |
+| max log residual, middle | 0.1378 | 0.0890 | 0.0794 |
+| max log residual, outer | **0.2697** | 0.1637 | 0.1470 |
+| rings fitted / required | 8/8, 8/8, 8/8 | 8/8, 8/8, 8/8 | 8/8, 8/8, 8/8 |
+| relative ∇·B | 4.76e-13 | 6.83e-13 | 4.85e-13 |
+| core floors / repairs | 0 / 0 | 0 / 0 | 0 / 0 |
+| ρ, W, σ ceilings | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| `added_E/M0` | 1.15e-6 | 8.79e-7 | 6.89e-7 |
+| `boundary_E/M0` | 4.18e-3 | 4.24e-3 | 4.27e-3 |
+| seconds | 1,104 | 2,003 | 3,289 |
+| `--measure` verdict | **fail** | pass | pass |
+
+**Point 1, guards at every grid. The nt=212 grid is inadmissible and is not
+read.** Its outer band gives a maximum logarithmic residual of 0.2697 for a
+guard of 0.25, exceeded by 0.0197. Every other guard holds there: `missing` is
+0 in all three bands, the relative ∇·B is 4.76e-13, and the core shows zero
+floors, zero repairs and zero ceiling. The target fails that grid for exactly
+this reason and not for the rate: the assertion that trips is the per-band
+residual guard, while `middle_error` is 0.1206, under the 0.15 tolerance. The
+written rule and the binary therefore reject the same grid on the same
+quantity. The nt=318 grid passes every guard and returns `verdict=pass`.
+
+**Point 2, the residual must not grow with refinement. The inversion of
+[10, 26] does not reappear.** The outer band falls monotonically, 0.2697 then
+0.1637 then 0.1470, where the former domain rose, 0.249 at nt=318 then 0.4166
+at nt=424. The middle band also falls, 0.1378 then 0.0890 then 0.0794. The
+inner band is the one exception and it must be recorded: 0.0625, 0.0597, then
+0.0653, a rise of 0.0056 at the finest grid. Read literally against the
+heading of point 2 that is a growth; the body of the point defines the test as
+the outer-band inversion that signalled the reflected wave, and the inner
+figure stays about four times under the guard. It is reported here rather than
+set aside, and it is not the reason the verdict below is negative.
+
+**Point 3, the declared gate.** Unchanged and still met: deviation 0.0271 on
+the middle band at the finest grid, nt=424, against 0.15. Runs 2 and 3 do not
+touch that number. Recorded but deliberately not required by the rule, the
+coarse grids satisfy it as well, 0.0457 at nt=318 and 0.1206 at nt=212.
+
+**Point 4, convergence. Not evaluable.** The declared fit needs three
+admissible grids and point 1 leaves two. Computed on the three grids anyway,
+the middle band would give an order p = 2.94 and a limit A = 0.9870, that is
+an extrapolated deviation of 0.0130, inside both declared windows. **That
+result does not count**, for the same reason as the 1.08 rejected at nt=106
+earlier in this document: it draws its most favourable number from a grid the
+rule excludes. It is quoted so that a reader who sees the flattering figure
+also sees it refused. What the two admissible grids do support, without a fit:
+the middle median is monotone and its deviation decreases with refinement,
+0.0457 then 0.0271.
+
+**Point 5, the outer band is the discriminating one. It did not degrade the
+way it did on [10, 26].** The wedge and dr are the same on both domains, so at
+equal nt the mesh is the same and the cells per wavelength of each band are
+identical to the three rows of the [10, 26] table above, 39.0 / 32.1 / 27.3 at
+nt=212 through 78.0 / 64.2 / 54.6 at nt=424. The comparison is therefore grid
+by grid at strictly equal resolution:
+
+| outer band r=[19,21] | [10, 26] | [10, 44] |
+|---|---|---|
+| nt=212 median | not measurable (4/8) | 0.7569 (8/8) |
+| nt=318 median | 0.2748 | **0.8818** |
+| nt=424 median | 0.3984 | **0.9339** |
+| nt=318 max log residual | 0.249 | **0.1637** |
+| nt=424 max log residual | 0.4166 | **0.1470** |
+
+The new domain is better at every grid and improves with refinement, where the
+old one was unmeasurable at nt=212 and got worse from nt=318 to nt=424. The
+failure at nt=212 is therefore not the inversion point 5 was written to catch:
+it is ordinary under-resolution, 27.3 cells per wavelength averaged over the
+band and a maximum gain of 8.32 over the run against 13.9 at nt=318 and 16.1
+at nt=424. **The boundary diagnosis of Run 1 comes out of these two runs
+strengthened, not weakened.**
+
+**A new limit of the diagnostics, found at nt=212.** The eight ratios of its
+outer band are bimodal: six rings fall monotonically from 0.7917 at r=19.125
+to 0.6650 at r=20.375, then the last two jump to 1.0412 and 1.0511 at
+r=20.625 and r=20.875, with residuals of 0.0586 and 0.0516, far below the
+0.2697 of the other six. Their median, 0.7569, therefore describes no single
+behaviour. With a maximum gain of 8.32 in that band the declared fit window,
+gain between e^0.6 and e^3.0, barely fits, and this is the same class of
+selection artefact as the nt=106 case rejected earlier — except that there
+`missing = 0` caught it, whereas here all eight rings do produce a fit, so
+that guard does not fire. No admissibility guard on the spread of the ratios
+inside a band exists in the target, and one would have caught this. It is
+recorded as a gap, and not introduced here as a new gate.
+
+#### Convergence verdict
+
+**Convergence on three grids is not established.** Three grids were declared,
+three were computed, **two are admissible**. The protocol requires at least
+three, so **S7 criterion A stays not validated on [10, 44]**, and the
+pre-declared gates of Run 1 remain a confirmed diagnosis on one grid plus a
+second admissible grid that agrees with it, not a convergence study.
+
+The obstacle has again changed nature, and that is the useful result: it is no
+longer the outer boundary at r=26, which these runs confirm was the cause of
+the outer band failure; it is no longer the agreement of the rates in the
+declared band, met at 0.0271; it is that **the coarsest of the three declared
+grids does not resolve the outer band well enough for its fits to be read at
+all**. Had the guard been dropped, the three-point fit would have delivered
+every declared number. It was not dropped.
+
+**What is still missing.**
+
+* **A third admissible grid.** The grid that failed is the coarsest, so the
+  sequence cannot be repaired downwards: it has to be extended upwards, which
+  means a grid finer than nt=424. At constant nr=136, nt=530 would cost about
+  (530/424)² times the 3,289 s of Run 1, that is roughly 86 min, and would
+  give the admissible sequence 318, 424, 530. **No such run is declared
+  here**: under the protocol a new grid is only usable if its reading rule is
+  committed before it is launched, and that has not been done.
+* `boundary_E/M0` now has the three announced values, 4.18e-3, 4.24e-3 and
+  4.27e-3, varying by 2.1 % across a factor two in dθ. Being that insensitive
+  to the mesh, it is not a discretisation artefact. There is still **no
+  pre-declared threshold** for it, so it stays a recorded diagnostic and is
+  read neither as a pass nor as a failure. `added_E/M0` falls with refinement,
+  1.15e-6 then 8.79e-7 then 6.89e-7.
+* **The monotone drift inside the outer band is not addressed**, as announced.
+  At nt=318 it runs from 0.9234 at r=19.125 to 0.8406 at r=20.875, the same
+  shape as the 0.9714 to 0.8981 of Run 1.
+* **The inner band deviation grows with refinement on this domain too**,
+  0.0288 then 0.0480 then 0.0530, which reproduces the 0.0376, 0.0525, 0.0594
+  of [10, 26]. Being present on both domains, it is not a boundary effect.
+  Point 4 requires a decreasing deviation of the middle band only, so this is
+  not a declared failure, but it is the same open point already recorded in
+  the verdict on [10, 26].
+* None of this concerns the non-linear phase, which stays forbidden in 2D by
+  Cowling's theorem.
+
 ### Remaining limits of this measurement
 
 * The middle band is not converged at 64.2 cells per vertical wavelength:
