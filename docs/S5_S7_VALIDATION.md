@@ -537,6 +537,97 @@ so it can neither exonerate nor condemn the penetrating domain itself. It is
 retained as a measured dead end: **at dr = 0.446, this domain is unusable**,
 and the question is settled only at dr = 0.25, that is nr=172.
 
+### Outer boundary moved to r=44 — the outer band was a boundary artefact
+
+Two runs were declared before being launched, with their reading rule, after
+the two dead ends above had excluded resolution and elapsed time as the cause
+of the outer band's failure.
+
+**Run 0, instrumentation only.** Adds three counters that did not exist:
+`boundary_E/M0`, the energy entering or leaving through the domain faces
+normalised by the initial mass; `floors_in_bands` and `repairs_in_bands`, the
+floor activations located inside the three measured bands rather than in the
+core as a whole. These counters carry **no pre-declared threshold**, since no
+baseline existed for them. They are diagnostics, not gates.
+
+**Run 1, one single change.** The outer radial boundary goes from r=26 to
+r=44, at constant dr = 0.25, so 136 radial cells instead of 64. Everything
+else is held fixed: nt=424, wedge ±0.7 rad, t_end = 300 M, seed 3e-6,
+λ = 3.6 M, k = 1.74533, tolerance 0.15.
+
+```
+grmhd_s7_mri_torus --measure --nt 424 --rin 10 --rout 44 --nr 136 --time 300 --verbose
+```
+
+**Reading rule fixed before the measurement.** The outer band's edge sits at
+r=21, five cells from the former boundary at r=26. If that proximity is the
+cause, moving the boundary to r=44 must raise the outer median towards the
+inner and middle ones *and* lower its maximum logarithmic residual below the
+0.25 guard, both at once. If only the median rises, the reading is a
+contamination that pushes slopes towards the prediction, as already defused
+twice above, and the number is not retained. If neither moves, the cause is
+not the boundary.
+
+Both moved together. 3,289 s on ten threads, 57,664 cells, 2.1 times the
+cost of the nt=424 reference.
+
+| band | reference 64x424, [10, 26] | Run 1 136x424, [10, 44] |
+|---|---:|---:|
+| inner r=[13,15] median | 1.0594 | **1.0530** |
+| middle r=[16,18] median | 0.8919 | **0.9729** |
+| outer r=[19,21] median | 0.3984 | **0.9339** |
+| max log residual, inner | 0.082 | **0.0653** |
+| max log residual, middle | 0.129 | **0.0794** |
+| max log residual, outer | **0.4166** | **0.1470** |
+| rings fitted / required | 8/8, 8/8, 8/8 | 8/8, 8/8, 8/8 |
+
+All three pre-declared gates of the target hold for the first time, and none
+of them was moved:
+
+| Gate declared in advance | Threshold | Run 1 |
+|---|---|---:|
+| middle-band deviation r=[16,18] | < 0.15 | **0.0271** |
+| max log residual, **each** band | < 0.25 | **0.1470** |
+| `missing` per band | = 0 | **0 / 0 / 0** |
+| relative ∇·B | < 1e-12 | 4.85e-13 |
+| floors and repairs in the core | = 0 | **0 / 0** |
+| ρ, W, σ ceilings | = 0 | **0, 0, 0** |
+
+`grmhd_s7_mri_torus --measure` returns `verdict=pass`.
+
+The negative slopes are gone. All 24 fitted rings give a positive s/Ω between
+0.832 and 0.934, and `dBdv` carries the correct sign on every one of them,
+from -1.04 in the inner band to -0.55 in the outer one against -1.20 to -0.62
+expected. The inner and middle medians barely move, -0.6 % and +9.1 %, so
+the change did not act on the bands through the mesh: it removed a source.
+
+**Diagnosis.** The outer band's non-exponential transient was neither a
+resolution problem nor a duration problem. It came from the outer boundary at
+r=26, five cells from the band edge. This also explains the one result that
+had looked backwards: refining had *degraded* the outer residual, 0.249 at
+nt=318 then 0.4166 at nt=424. The mesh was resolving a reflected wave ever
+better instead of damping it numerically.
+
+**What this run does not establish.**
+
+* **One grid, not three.** The protocol requires convergence on at least
+  three grids. This is a confirmed diagnosis and a pass of the pre-declared
+  gates on the new domain, not a convergence study on it. Two further grids
+  on [10, 44] are needed before S7 criterion A can be declared valid.
+* `boundary_E/M0` = **4.27e-3**, four orders of magnitude above
+  `added_E/M0` = 6.89e-7. There is **no pre-declared threshold** for it and no
+  baseline, the counter being Run 0 instrumentation, so this figure is
+  recorded and not read as a pass or a failure. Whether it is normal for an
+  open outer boundary carrying the torus wind is an open question.
+* The outer band keeps a **monotone systematic drift**: its median falls from
+  0.9714 at r=19.125 to 0.8981 at r=20.875, steadily. The band passes its
+  guards but is not flat, and the drift is not explained.
+* `floors_in_bands` = 25,648 and `repairs_in_bands` = 25,600, against zero
+  floors and zero repairs in the core. These are consistent: the band cells
+  extend to θ = ±0.7 rad, where ρ_FM leaves the core, while the equatorial
+  rings that carry the fits stay inside it. The counter is new, so there is
+  nothing to compare it with.
+
 ### Counter-tests
 
 | Counter-test | Expected | Measured |
@@ -611,7 +702,10 @@ order v_φ² and 1/kH.
 * **The extrapolated limit also meets the threshold**, at 0.062 for the
   observed order of 2.36. That is a confirmation, not a measurement, and the
   verdict does not rest on it.
-* **But `grmhd_s7_mri_torus --measure` still returns `fail` at nt=424**, on a
+* **Superseded for the domain [10, 44], see Run 1 above**, where this same
+  guard gives 0.1470 and the target returns `verdict=pass`. The paragraph
+  below remains the verdict **on the default domain [10, 26]**.
+* **`grmhd_s7_mri_torus --measure` returns `fail` at nt=424 on [10, 26]**, on a
   different and also pre-declared guard: the maximum logarithmic residual must
   stay under 0.25 in every measured band, and the outer band gives 0.4166.
   This guard does not concern the agreement of the rates but the quality of
@@ -652,10 +746,20 @@ aborted.
   0.8919 at nt=424 after 0.8473 at nt=318, the rise continues. Testing the
   extrapolation to 0.938 requires a fifth grid, nt=530, that is about three
   hours on this CPU. It has not been done.
-* The outer band needs more time, not resolution: at nt=424 it has 54.6 cells
-  per wavelength, more than the inner band at nt=212, and stays at 0.398 with
-  a residual of 0.417. At 2.85 Ω⁻¹ the series is not exponential, and it
-  is this band that makes the target fail.
+* **Superseded by Run 1.** This limit used to read: the outer band needs more
+  time, not resolution, since at nt=424 it has 54.6 cells per wavelength, more
+  than the inner band at nt=212, and stays at 0.398 with a residual of 0.417.
+  Both halves of that diagnosis were wrong. Moving the outer boundary from
+  r=26 to r=44 at constant dr, nt and t_end brings the band to 0.9339 with a
+  residual of 0.1470: the cause was the boundary five cells from the band
+  edge, not the mesh and not the clock. The figures 0.398 and 0.417 stand as
+  measurements on [10, 26]; their interpretation does not.
+* **The new domain [10, 44] has one grid, not three.** The protocol requires
+  convergence on at least three. Criterion A is therefore still not declared
+  valid, although every pre-declared gate now holds, and the two further
+  grids are the next measurement.
+* `boundary_E/M0` = 4.27e-3 on Run 1 has **no pre-declared threshold** and no
+  baseline. It is recorded, not read.
 * The direct test of elapsed time is **impossible on the default domain**.
   `--time 600` aborts at t = 572.9 M on the inner radial boundary;
   `--time 540` completes but leaves the linear regime, with 266,660 floors in
