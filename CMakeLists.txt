@@ -266,10 +266,13 @@ if(BUILD_TESTING)
   add_test(NAME grmhd_s7_mri_cutoff COMMAND grmhd_s7_mri_torus --kappa 2.4 --time 90)
 endif()
 
-# CPU rendering parallelisation (OpenMP), optional.
+# CPU parallelisation (OpenMP), optional: the renderer and the GRMHD finite
+# volume solver. The solver gives identical results with and without it, and at
+# any thread count, so this stays a pure performance switch.
 find_package(OpenMP QUIET)
 if(OpenMP_CXX_FOUND)
   target_link_libraries(blackholesim PRIVATE OpenMP::OpenMP_CXX)
+  target_link_libraries(grmhd_magnetic PUBLIC OpenMP::OpenMP_CXX)
   message(STATUS "OpenMP activé (rendu CPU multi-thread).")
 else()
   message(STATUS "OpenMP non trouvé : rendu CPU mono-thread.")

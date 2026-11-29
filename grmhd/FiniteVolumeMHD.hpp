@@ -43,6 +43,13 @@ public:
 private:
     using State=std::array<double,8>;
     int index(int i,int j) const;
+    // Threads are worth their overhead only on the two-dimensional grids,
+    // and the periodic column and the azimuthal ring must stay serial:
+    // they carry a cell-local source and modular indexing. See the
+    // GRMHD_OMP_FOR comment in FiniteVolumeMHD.cpp.
+    bool threaded() const {
+        return ny_>1 && !azimuthRing_ && !columnSource_ && nx_*ny_>=2048;
+    }
     struct BoundaryFlux {double mass=0,energy=0;};
     BoundaryFlux rhs(const std::vector<MagneticPrimitive>& p,std::vector<State>& result) const;
     LimitCounts recover(std::vector<State>& state,std::vector<MagneticPrimitive>& p,

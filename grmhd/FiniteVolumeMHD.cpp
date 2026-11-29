@@ -6,6 +6,20 @@
 #include <string>
 #include <utility>
 
+// OpenMP is optional: without it the pragmas below disappear and the code
+// is exactly what it was. With it, the results are unchanged BIT FOR BIT at
+// any thread count, which is the property the parallelisation is built
+// around. Every threaded loop writes one distinct index per iteration and
+// reads only neighbours, and no loop reduces into a shared accumulator:
+// recover() accumulates per cell and merges in index order afterwards. The
+// nested loops are flattened by hand because MSVC's OpenMP is 2.0, which
+// has neither `collapse` nor min/max reductions.
+#ifdef _OPENMP
+#define GRMHD_OMP_FOR _Pragma("omp parallel for schedule(static) if(threaded())")
+#else
+#define GRMHD_OMP_FOR
+#endif
+
 namespace grmhd {
 namespace {
 using State=std::array<double,8>;
@@ -144,45 +158,69 @@ FiniteVolumeMHD::BoundaryFlux FiniteVolumeMHD::rhs(const std::vector<MagneticPri
     auto yFace=[&](int i,int j){return periodic?index(i,j):j*nx_+std::clamp(i,0,nx_-1);};
     auto corner=[&](int i,int j){return periodic?index(i,j):j*width+i;};
     std::vector<State> fx(width*ny_),fy(nx_*height);
-    for (int j=0;j<ny_;++j) for (int i=0;i<width;++i) {
+    const int xFaceCount=width*ny_, yFaceCount=nx_*height, cellCount=nx_*ny_;
+    GRMHD_OMP_FOR
+    for (int t=0;t<xFaceCount;++t) {
+        const int j=t/width, i=t-j*width;
         const int k=xFace(i,j);
         const auto l=edge(i-1,j,0,1),r=edge(i,j,0,-1);
         if (azimuthRing_) fx[k]=centers_[k].faceFlux(l,r,eos_,2);
         else fx[k]=curved?xFaces_[k].faceFlux(l,r,eos_,0):riemann(l,r,eos_,0);
     }
-    if(ny_>1) for(int j=0;j<height;++j) for(int i=0;i<nx_;++i) {
-        const int k=yFace(i,j);
-        if ((northAxis_ && j==0) || (southAxis_ && j==ny_)) continue;
-        const auto l=edge(i,j-1,1,1),r=edge(i,j,1,-1);
-        fy[k]=curved?yFaces_[k].faceFlux(l,r,eos_,1):riemann(l,r,eos_,1);
+    if (ny_>1) {
+        GRMHD_OMP_FOR
+        for (int t=0;t<yFaceCount;++t) {
+            const int j=t/nx_, i=t-j*nx_;
+            const int k=yFace(i,j);
+            if ((northAxis_ && j==0) || (southAxis_ && j==ny_)) continue;
+            const auto l=edge(i,j-1,1,1),r=edge(i,j,1,-1);
+            fy[k]=curved?yFaces_[k].faceFlux(l,r,eos_,1):riemann(l,r,eos_,1);
+        }
     }
     if (ny_>1 && ct_) {
         // Toth flux-CT. One signed EMF per lower-left corner, then average
         // the two endpoint EMFs on each face. The resulting corner divergence
         // telescopes under both stages of RK2.
         std::vector<double> emf(width*height);
-        for (int j=0;j<height;++j) for (int i=0;i<width;++i) {
+        const int cornerCount=width*height;
+        GRMHD_OMP_FOR
+        for (int t=0;t<cornerCount;++t) {
+            const int j=t/width, i=t-j*width;
             emf[corner(i,j)]=0.25*(fx[xFace(i,j)][6]+fx[xFace(i,j-1)][6]
                                   -fy[yFace(i,j)][5]-fy[yFace(i-1,j)][5]);
             if ((northAxis_ && j==0) || (southAxis_ && j==ny_)) emf[corner(i,j)]=0;
         }
-        for (int j=0;j<ny_;++j) for (int i=0;i<width;++i)
+        GRMHD_OMP_FOR
+        for (int t=0;t<xFaceCount;++t) {
+            const int j=t/width, i=t-j*width;
             fx[xFace(i,j)][6]=0.5*(emf[corner(i,j)]+emf[corner(i,j+1)]);
-        for (int j=0;j<height;++j) for (int i=0;i<nx_;++i)
+        }
+        GRMHD_OMP_FOR
+        for (int t=0;t<yFaceCount;++t) {
+            const int j=t/nx_, i=t-j*nx_;
             fy[yFace(i,j)][5]=-0.5*(emf[corner(i,j)]+emf[corner(i+1,j)]);
+        }
     }
-    for (int j=0;j<ny_;++j) for (int i=0;i<nx_;++i) {
+    // The column source is the only path here that can reject its input, and
+    // an exception may not leave an OpenMP region. It is also the path that
+    // threaded() keeps serial, but the flag makes the rule unconditional.
+    bool normalFieldTouched=false;
+    GRMHD_OMP_FOR
+    for (int t=0;t<cellCount;++t) {
+        const int j=t/nx_, i=t-j*nx_;
         const int k=index(i,j);
         result[k]=curved && !azimuthRing_?centers_[k].source(p[k],eos_):State{};
         if (columnSource_) {
             result[k]=columnSource_(p[k]);
-            if (result[k][5]!=0) throw std::invalid_argument("Column source changes normal field");
+            if (result[k][5]!=0) normalFieldTouched=true;
         }
         for (int c=0;c<8;++c) {
             result[k][c]+=(fx[xFace(i,j)][c]-fx[xFace(i+1,j)][c])/dx_;
             if (ny_>1) result[k][c]+=(fy[yFace(i,j)][c]-fy[yFace(i,j+1)][c])/dy_;
         }
     }
+    if (normalFieldTouched)
+        throw std::invalid_argument("Column source changes normal field");
     BoundaryFlux net;
     auto facePair=[&](const State& low,const State& high,double area) {
         net.mass+=area*(low[0]-high[0]);
@@ -209,8 +247,20 @@ double FiniteVolumeMHD::energy() const {
 
 LimitCounts FiniteVolumeMHD::recover(std::vector<State>& states,std::vector<MagneticPrimitive>& p,
                                     std::vector<ThermalCounts>& cells) const {
-    LimitCounts counts;
-    for (size_t i=0;i<p.size();++i) {
+    const int n=static_cast<int>(p.size());
+    // One counter block per cell, summed in index order after the loop. That is
+    // what keeps the totals, including the two floating point members, bit for
+    // bit independent of the thread count: a shared accumulator would reduce in
+    // whatever order the threads happened to finish.
+    std::vector<LimitCounts> perCell(static_cast<size_t>(n));
+    // An exception may not leave an OpenMP region, so a failure is recorded in
+    // the cell's own slot and rethrown afterwards. Scanning the slots in order
+    // reports the cell the serial loop would have reported, the lowest failing
+    // index, without any synchronisation.
+    struct CellFailure {int kind=0; RecoveryFailure why=RecoveryFailure::None;};
+    std::vector<CellFailure> failures(static_cast<size_t>(n));
+    GRMHD_OMP_FOR
+    for (int i=0;i<n;++i) {
         const auto& u=states[i];
         const MagneticConserved q=centers_.empty()?
             MagneticConserved{{u[0],{u[1],u[2],u[3]},u[4]},{u[5],u[6],u[7]}}:centers_[i].localConserved(u);
@@ -218,30 +268,32 @@ LimitCounts FiniteVolumeMHD::recover(std::vector<State>& states,std::vector<Magn
         MagneticPrimitive local;
         const bool ok=magneticPrimitive(q,eos_,local,st);
         if (!ok && !(limits_.enabled && thermalBoundaryState(q,eos_,limits_.minEnergy/
-                                     std::max(q.fluid.D,limits_.minDensity),local)))
-            throw std::runtime_error("MHD recovery cell "+std::to_string(i)+" t="+
-                                     std::to_string(time_)+" "+toString(st.failure));
+                                     std::max(q.fluid.D,limits_.minDensity),local))) {
+            failures[i]={1,st.failure};
+            continue;
+        }
         const double volume=dx_*dy_;
         if (!ok) {
-            ++counts.energyRecovery;
+            ++perCell[i].energyRecovery;
             if (doubleRepairHeating_) {
                 MagneticConserved repaired;
-                if (!magneticConserved(local,eos_,repaired))
-                    throw std::runtime_error("Invalid thermal control state");
+                if (!magneticConserved(local,eos_,repaired)) {
+                    failures[i]={2,st.failure}; continue;
+                }
                 auto heated=q;
                 heated.fluid.tau+=2*(repaired.fluid.tau-q.fluid.tau);
-                if (!magneticPrimitive(heated,eos_,local,st))
-                    throw std::runtime_error("Thermal control inversion failed");
+                if (!magneticPrimitive(heated,eos_,local,st)) {
+                    failures[i]={3,st.failure}; continue;
+                }
             }
             // Fixed D,S,B: only the energy equation is repaired here.
             const double after=centers_[i].conserved(centers_[i].fromLocal(local),eos_)[4];
             cells[i].repairEnergy+=(after-u[4])*volume;
         }
-        const auto floorsBefore=counts.energy;
         const double beforeU=local.fluid.u;
-        const bool changed=applyLimits(local,limits_,counts);
+        const bool changed=applyLimits(local,limits_,perCell[i]);
         if (!cells.empty()) {
-            cells[i].floors+=counts.energy-floorsBefore;
+            cells[i].floors+=perCell[i].energy;
             cells[i].repairs+=!ok;
         }
         p[i]=centers_.empty()?local:centers_[i].fromLocal(local);
@@ -249,16 +301,25 @@ LimitCounts FiniteVolumeMHD::recover(std::vector<State>& states,std::vector<Magn
         for(int d=0;d<3;++d) p[i].B[d]=u[5+d]/w;
         if(changed || !ok) {
             const auto next=centers_[i].conserved(p[i],eos_);
-            if (counts.energy!=floorsBefore) {
+            if (perCell[i].energy) {
                 auto before=p[i];
                 before.fluid.u=beforeU; // same capped velocity and density, isolate the u floor
                 cells[i].floorEnergy+=(next[4]-centers_[i].conserved(before,eos_)[4])*volume;
             }
-            counts.massAdded+=(next[0]-u[0])*volume;
-            counts.energyAdded+=(next[4]-u[4])*volume;
+            perCell[i].massAdded+=(next[0]-u[0])*volume;
+            perCell[i].energyAdded+=(next[4]-u[4])*volume;
             for(int d=0;d<5;++d) states[i][d]=next[d];
         }
     }
+    for (int i=0;i<n;++i) {
+        if (failures[i].kind==2) throw std::runtime_error("Invalid thermal control state");
+        if (failures[i].kind==3) throw std::runtime_error("Thermal control inversion failed");
+        if (failures[i].kind==1)
+            throw std::runtime_error("MHD recovery cell "+std::to_string(i)+" t="+
+                                     std::to_string(time_)+" "+toString(failures[i].why));
+    }
+    LimitCounts counts;
+    for (int i=0;i<n;++i) counts.add(perCell[i]);
     return counts;
 }
 
@@ -267,7 +328,9 @@ void FiniteVolumeMHD::step(double dt) {
     std::vector<State> stage(state_.size()),derivative(state_.size());
     auto candidate=primitives_;
     const auto b0=rhs(primitives_,derivative);
-    for (size_t i=0;i<stage.size();++i) for (int c=0;c<8;++c)
+    const int cells=static_cast<int>(stage.size());
+    GRMHD_OMP_FOR
+    for (int i=0;i<cells;++i) for (int c=0;c<8;++c)
         stage[i][c]=state_[i][c]+dt*derivative[i][c];
     std::vector<ThermalCounts> thermal(thermalCounts_.size());
     auto first=recover(stage,candidate,thermal);
@@ -276,7 +339,8 @@ void FiniteVolumeMHD::step(double dt) {
         cell.floorEnergy*=0.5;
         cell.repairEnergy*=0.5;
     }
-    for (size_t i=0;i<stage.size();++i) for (int c=0;c<8;++c)
+    GRMHD_OMP_FOR
+    for (int i=0;i<cells;++i) for (int c=0;c<8;++c)
         stage[i][c]=0.5*(state_[i][c]+stage[i][c]+dt*derivative[i][c]);
     auto last=recover(stage,candidate,thermal);
     for (size_t i=0;i<thermal.size();++i) {
