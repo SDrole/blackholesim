@@ -740,6 +740,74 @@ band is not, at 300 M, in exponential growth — which requires evolution time
 and not mesh, and which the doubled-time run was meant to establish before it
 aborted.
 
+### Next measurement — Runs 2 and 3, declared before being launched
+
+Criterion A now passes every pre-declared gate, but on **one grid**. The
+protocol requires convergence on at least three. Runs 2 and 3 supply the two
+missing grids on the new domain, and **this section fixes their reading rule
+before they are run**, so that the rule is verifiable in the git history and
+cannot be adjusted to the result afterwards.
+
+**The two runs.** Same domain [10, 44], same dr = 0.25, so nr=136 throughout;
+only nt changes. Everything else is held at the Run 1 values: wedge ±0.7 rad,
+t_end = 300 M, seed 3e-6, λ = 3.6 M, k = 1.74533, tolerance 0.15.
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 10 --rout 44 --nr 136 --time 300 --verbose
+grmhd_s7_mri_torus --measure --nt 212 --rin 10 --rout 44 --nr 136 --time 300 --verbose
+```
+
+Both refine downwards rather than upwards. The sequence nt = 212, 318, 424
+then matches the one already measured on [10, 26], so the two domains are
+compared grid by grid at equal resolution, and the cost stays bounded:
+scaling the 3,289 s of Run 1 by (nt/424)², since the cell count and the number
+of steps are each proportional to nt, gives about 31 min at nt=318 and 14 min
+at nt=212, roughly three quarters of an hour for both.
+
+**Reading rule, fixed here before measurement.**
+
+1. **Guards at every grid.** The maximum logarithmic residual must stay under
+   0.25 in each of the three bands, `missing` must be 0 per band, the relative
+   ∇·B under 1e-12, and the core must show zero floors, zero repairs and zero
+   ρ, W or σ ceiling. A grid that violates any of these is not read at all,
+   its fits being inadmissible. This is the guard that caught the artefact.
+2. **The residual must not grow with refinement.** On [10, 26] the outer
+   band's residual went 0.249 at nt=318 then 0.4166 at nt=424, and that
+   inversion was the signature of the reflected wave. If the same inversion
+   reappears on [10, 44], the boundary explanation is incomplete and Run 1 is
+   not a sufficient diagnosis.
+3. **The declared gate stays where it is**: deviation under 0.15 on the median
+   of the r = [16,18] band **at the finest grid**, which is nt=424 and already
+   gives 0.0271. It is deliberately **not** required at the coarse grids: at
+   nt=212 the deviation is a discretisation effect, 0.2978 on [10, 26], and
+   demanding 0.15 there would be a gate that fails for the wrong reason.
+4. **Convergence.** The three medians of the middle band must be monotone in
+   resolution and their deviation from 1 must decrease as the grid is
+   refined. Fitting A - B h^p on the three points with h = 1/nt, the observed
+   order p must lie in [1, 3], consistent with a second-order scheme on a
+   smooth problem, and the extrapolated limit must satisfy |A - 1| < 0.15, the
+   same tolerance as the declared gate. **Three points for three parameters
+   leaves zero degrees of freedom**, so this fit has no residual to examine
+   and is a confirmation, not a measurement; testing it would need a fourth
+   grid. The verdict rests on points 1 to 3, not on the extrapolation.
+5. **The outer band is the discriminating one.** The boundary at r=44 is the
+   same on all three grids, so if its recovery at nt=424 was real, the outer
+   band must also be admissible at nt=318 and nt=212. If it degrades there the
+   way it did on [10, 26], the cause is not the boundary alone.
+
+**The counter-test that must fail is already in hand**, and no new run is
+needed for it: the nt=424 reference on [10, 26], same dr, same seed, same
+duration, differing only by the outer boundary, gives an outer residual of
+0.4166 and the target returns `fail`. Moving the boundary is therefore the
+only change that separates a pass from a failure.
+
+**What will still be missing afterwards.** `boundary_E/M0` will have three
+values instead of one, but still no pre-declared threshold, so it remains a
+recorded diagnostic. The monotone drift inside the outer band, from 0.9714 at
+r=19.125 to 0.8981 at r=20.875, is not addressed by these runs. And none of
+this concerns the non-linear phase, which stays forbidden in 2D by Cowling's
+theorem.
+
 ### Remaining limits of this measurement
 
 * The middle band is not converged at 64.2 cells per vertical wavelength:
