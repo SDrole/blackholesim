@@ -767,8 +767,9 @@ Contre-tests : au-delà de la coupure √(2q)Ω, à K/Ω = 2,4, le gain maximal 
 **exactement 1,000** dans les trois bandes ; à champ nul, 1,005 ; et diviser la
 graine par dix change le taux de 7e−4 Ω pour un seuil de 0,02 Ω. Bilans fermés,
 sur les quatre grilles, à 2,6e−15 au plus sur la masse et 1,4e−16 au plus sur
-l'énergie, zéro plancher au cœur, zéro plafond de densité, de Lorentz ou de
-magnétisation.
+l'énergie, zéro plancher au cœur, zéro plancher de densité et zéro plafond de
+Lorentz ou de magnétisation. Le compteur `density` de `MHDLimits.cpp` est un
+plancher à 1e−9, pas un plafond.
 
 Restent ouverts : la bande médiane au-delà de 64 cellules par longueur d'onde,
 la bande externe au-delà de 3 Ω⁻¹ et la garde de résidu qu'elle fait échouer,

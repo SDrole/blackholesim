@@ -489,7 +489,7 @@ L'écart de taux avec la graine divisée par dix vaut 7e−4 Ω, pour un seuil f
 Mesurés sur la branche ensemencée, mêmes masques de région que
 `grmhd_s7_loop`.
 
-| Grille | résidu de masse / M₀ | résidu d'énergie / M₀ | ∇·B relatif | planchers au cœur | plafonds ρ, W, σ |
+| Grille | résidu de masse / M₀ | résidu d'énergie / M₀ | ∇·B relatif | planchers au cœur | plancher ρ, plafonds W, σ |
 |---|---:|---:|---:|---:|---:|
 | 64×106 | 2,04e−15 | 4,10e−17 | 3,50e−13 | 0 | 0, 0, 0 |
 | 64×212 | −1,32e−15 | −1,40e−16 | 5,12e−13 | 0 | 0, 0, 0 |
@@ -497,8 +497,20 @@ Mesurés sur la branche ensemencée, mêmes masques de région que
 | 64×424 | −4,21e−16 | 1,39e−16 | 5,11e−13 | 0 | 0, 0, 0 |
 
 Le cœur du tore ne subit **aucune** intervention de plancher sur ces durées, et
-aucun plafond de densité, de facteur de Lorentz ou de magnétisation ne se
-déclenche nulle part.
+ni le plancher de densité, ni le plafond de facteur de Lorentz, ni celui de
+magnétisation ne se déclenchent nulle part.
+
+Le libellé de la dernière colonne est à lire avec soin, et une version
+antérieure de ce document l'annonçait à tort comme trois plafonds. Dans
+`MHDLimits.cpp`, le compteur `density` est incrémenté par
+`if (f.rho < l.minDensity)` : c'est un **plancher** de densité à 1e−9, donc il
+ne peut se déclencher que dans le quasi-vide. Le compteur `sigma` est bien un
+plafond de magnétisation, σ_max = 100, mais il est **mis en œuvre comme un
+plancher de densité**, en relevant ρ jusqu'à (B²+(B·u)²)/(W²σ_max). Seul
+`lorentz` est un plafond direct, W_max = 50. La distinction compte pour
+interpréter un compteur non nul : un plancher de densité qui se déclenche
+désigne l'atmosphère ténue, pas le tore, dont la densité est sept ordres de
+grandeur au-dessus du plancher.
 
 Le critère sur ∇·B est **normalisé**, et c'est un changement délibéré par
 rapport à `grmhd_s7_loop`. Le diagnostic de `FiniteVolumeMHD` différencie le
