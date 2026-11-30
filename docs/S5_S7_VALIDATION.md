@@ -2034,3 +2034,174 @@ inner-band median of an inadmissible grid as an indication.
 * **It says nothing about the time step.** D3 recorded that the CFL bound ties
   dt to the innermost radius and that the test reports neither dt nor the step
   count. That remains owed and is not addressed here.
+
+### D2 — result, read by the rule declared above
+
+Grid 272 x 318 on [10, 44], dr from 0.25 to 0.125, nt held at 318, every other
+option unchanged. 4,352.85 s, `verdict=pass`. This is the re-run: the first
+attempt was declared void and unread at `3ed326f` because the normalised ∇·B
+guard failed, and this one carries the corrected measure declared there.
+
+#### The guards, checked before any median was looked at
+
+| guard | bound | measured |
+|---|---|---|
+| per-cell normalised ∇·B, peak over the run | < 1.0e-11 | **7.32495e-12** |
+| mass residual | < 1e-10 | 6.47983e-15 |
+| energy residual | < 1e-10 | 2.12391e-17 |
+| core floors / repairs / ρ,W,σ ceilings | all 0 | 0, 0, and 0,0,0 |
+| rings fitted per band | 16 of 16 | 16, 16, 16, `missing`=0 |
+| worst log residual, inner band | < 0.25 | 0.0870052 |
+| worst log residual, middle band | < 0.25 | 0.102575 |
+| worst log residual, outer band | < 0.25 | **0.247351** |
+
+The counter identities hold exactly: 2,524,430 floors = 0 + 3,002 + 2,521,428
+over core, surface and atmosphere, and 1,373,974 repairs = 0 + 242 +
+1,373,732. The core holds 16,004 cells and is untouched at all 24 checkpoints.
+
+**Every guard holds, so the grid is admissible and the bands are read.** Two
+remarks are owed before that.
+
+The outer band's worst residual, 0.247351, uses 98.9 % of its bound. The
+declaration at `3ed326f` said in advance that nothing there permits relaxing
+the 0.25 guard, and nothing here does: the outer band is inside its bound and
+is read as such, with no margin to spare.
+
+The ∇·B measure came in at 7.32495e-12, which is 73 % of the declared bound
+and **10.1 % above the calibration** of 6.65022e-12. The four-point scan had
+measured 2.9 % for a refinement in dr alone, so the value expected in the
+declaration was about 6.84e-12 and the measurement is 7 % above that. The
+reason is visible in the calibration section itself: the scan was run at
+t_end = 20 M, while the measure grows through a run by about a factor four,
+so a drift measured on a short run does not have to be the drift at 300 M.
+**This is a limitation of how the invariance was measured, and it is recorded
+here rather than explained away.** The bound still discriminated exactly as it
+was built to: 7.32e-12 is 27 % below the bound and 47 % below the 1.37e-11
+failure signature, so the outcome is the first of the two declared branches
+and not a borderline call.
+
+#### The old measure failed by the predicted amount
+
+The run also settles the diagnosis made at `3ed326f`, because both measures
+were printed:
+
+| | nt=318, nr=136 | nt=318, nr=272 | ratio |
+|---|---:|---:|---:|
+| absolute ∇·B | 7.78337e-11 | 1.58472e-10 | 2.036 |
+| old normalised measure | 6.83157e-13 | 1.38921e-12 | **2.033** |
+| new per-cell measure | 6.65022e-12 | 7.32495e-12 | 1.101 |
+
+The old measure doubles under a halving of dr, 2.033 against the 2.03
+predicted from the short-run scan, to three digits, while the absolute
+divergence follows 1/(dr dθ) at 2.036. The defect was diagnosed
+quantitatively before this grid was run and it reproduced at full duration.
+The new measure moves by a tenth of that.
+
+#### The reading
+
+The rule declared at `133f50f`: primary quantity the inner-band median,
+1.04805 at nt=318/nr=136, threshold **0.01**.
+
+| band | nr=136 | nr=272 | move |
+|---|---:|---:|---:|
+| **inner, r=[13,15]** | **1.04805** | **1.02845** | **0.01960 towards 1** |
+| middle, r=[16,18] | 0.954274 | 0.958178 | 0.003904 |
+| outer, r=[19,21] | 0.881837 | 0.890005 | 0.008168 |
+
+The inner median moves **0.01960, almost exactly twice the declared 0.01**.
+By the rule as written: **radial discretisation is a material contributor to
+the inner-band excess, candidate (c), dr = 0.25, is not exonerated, and the
+convergence study of the inner band must be redone in both mesh directions.**
+
+The middle median moves 0.003904, below the 0.01 that would have forced a
+two-direction repeat of the criterion A convergence study itself. That clause
+is **not** triggered. Criterion A's own margin widened rather than narrowed:
+`middle_error` 0.0457264 to 0.0418217 against a tolerance of 0.15.
+
+#### The shape, not only the median
+
+Halving dr does not scale the inner-band excess down; it changes its shape.
+
+| ring | nr=136 ratio | | ring | nr=272 ratio |
+|---|---:|---|---|---:|
+| 13.125 | 1.06773 | | 13.0625 | 1.00277 |
+| 13.375 | 1.06585 | | 13.4375 | 1.01982 |
+| 13.625 | 1.05610 | | 13.6875 | 1.02900 |
+| 13.875 | 1.05783 | | 13.9375 | 1.03656 |
+| 14.125 | 1.04001 | | 14.0625 | **1.03745** |
+| 14.375 | 1.03501 | | 14.4375 | 1.03265 |
+| 14.625 | 1.02066 | | 14.6875 | 1.02791 |
+| 14.875 | 1.00518 | | 14.9375 | 1.01483 |
+
+The coarse grid decreases monotonically from +6.77 % at the inner edge of the
+band to +0.52 % at its outer edge. The refined grid does the opposite at the
+inner edge: it starts at +0.28 %, rises to a maximum of **+3.75 % at
+r = 14.06**, and comes back down to +1.48 %. The excess that the coarse grid
+reported at r ≈ 13 is **almost entirely gone**, and what is left is a hump in
+the middle of the band.
+
+#### D2 and D3 agree, and that is a result in itself
+
+D3 moved the inner boundary from r=10 to r=8 at constant dr; D2 halves dr at
+constant boundary. They are different changes, and they land on the same
+number:
+
+| | inner median | innermost fitted ring | hump |
+|---|---:|---:|---|
+| reference, r_in=10, dr=0.25 | 1.04805 | +6.77 % at r=13.125 | none, monotone fall |
+| D3, r_in=8, dr=0.25 | 1.02821 | **-2.41 %** at r=13.125 | +4.24 % near r=14.4 |
+| D2, r_in=10, dr=0.125 | 1.02845 | **+0.28 %** at r=13.0625 | +3.75 % near r=14.06 |
+
+The two medians differ by 0.00024, a tenth of the threshold either of them was
+read against. Both tests remove most of the excess at the inner edge of the
+band and leave a hump of about +4 % near r = 14.
+
+One quantity orders the three runs: the number of **cells** between the inner
+radial boundary and the first fitted ring. It is 12.5 for the reference, 20.5
+for D3 and 24.5 for D2, and the excess at that ring falls monotonically with
+it, +6.8 %, −2.4 %, +0.3 %. That is a hypothesis this measurement suggests; it
+is **not** established here, for two reasons written down rather than left
+implicit. D3 changed the time step as well as the boundary, as its own section
+records. And halving dr lowers the truncation error everywhere in the domain,
+not only near the boundary, so D2's inner edge could improve for a reason that
+has nothing to do with the distance to r=10. Two mechanisms landing on the
+same median may be one mechanism or may be a coincidence, and this plan cannot
+tell them apart.
+
+#### Verdict
+
+**D2 passes its guards and is read. Candidate (c), the radial resolution, is a
+material contributor: the inner median moves by twice the declared threshold
+and the shape of the band changes qualitatively. Candidate (c) is not removed,
+and by the rule the inner-band convergence study is owed in both mesh
+directions.**
+
+Taken with D3, which implicated candidate (b), the inner radial boundary, the
+plan has now found **two material contributors and eliminated none**. The
+inner-band excess of criterion A is not attributable to a single cause by
+these four tests, and the question D1 reframed — why the uncorrected profile
+is positive inside r = 15 — is answered in part by the boundary, in part by
+dr, and not at all for the +4 % hump near r = 14 that both refinements leave
+standing.
+
+Boundary accounting moved in the same direction as D3 but less far:
+`boundary_E/M0` 0.00423981 to 0.00397965, against 0.00345356 for D3. Added
+energy is essentially unchanged, 8.79e-07 to 8.68e-07.
+
+#### What D2 does not settle
+
+* **It does not establish convergence in dr.** Two grids are two points. The
+  rule asked whether dr = 0.25 was exonerated and the answer is no; it did not
+  ask, and this cannot answer, what the converged inner median is.
+* **It says nothing about the time step.** dr = 0.125 is still well above
+  r dθ = 0.044 at r = 10, so the CFL bound stays angular and dt should be
+  unchanged. The cost ratio of 2.225 against a cell count ratio of 2 is
+  consistent with that once the new diagnostic's own overhead is counted, but
+  it is indirect: **the test still reports neither dt nor the step count**,
+  which D3 already recorded as owed and which is now owed twice.
+* **It does not touch the middle or the outer band's verdict.** Both stay
+  inside their declared gates, and criterion A as declared at `910c7fb` is
+  untouched by this run.
+* **The hump near r = 14 has no explanation.** It survives both a doubled
+  radial resolution and a boundary moved eight cells away, which is what makes
+  it the thing left to explain.
