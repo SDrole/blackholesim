@@ -1698,3 +1698,150 @@ is proposed here.
 * **Criterion A is unaffected in both directions.** Its band, its gate, its
   guards and its verdict are the ones committed at `6218c2d`, and the regression
   test above is the proof that this run changed none of them.
+
+### The div B guard, corrected and re-declared before any grid is read against it
+
+D2 refines dr, and it is the first run of this whole study to do so: every grid
+before it refined dθ alone. It returned a normalised ∇·B of **1.38921e-12**
+against the declared 1e-12, the binary's own conservation and counter budget
+check threw, and **no verdict was produced**. The four other components of that
+check were comfortably inside their bounds: mass residual 6.48e-15 and energy
+residual 2.12e-17 against 1e-10, and the two counter identities held exactly,
+2,524,430 = 2,524,430 floors and 1,373,974 = 1,373,974 repairs. The grid's
+other guards held as well, `missing` = 0 with 16 rings fitted out of 16
+required in each band and a core of 16,004 cells at zero floors and zero
+repairs. **The grid is inadmissible by point 3d and it has not been read**, and
+the sections below were written without its band medians being looked at.
+
+#### Why the old measure is not a guard in the radial direction
+
+`divergenceScale()` returned a maximum over the whole mesh of
+max(√γ|B^r|/dr, √γ|B^θ|/dθ). With dθ 57 times smaller than dr the denominator
+is set by the angular term, which does not contain dr at all, while the peak
+divergence sits in a cell where the radial difference dominates and grows as
+1/dr. Normalising a maximum by a maximum taken somewhere else is not a
+normalisation. A four-point scan over the corners of the refinement square,
+short runs at t_end=20 M, measures the defect directly:
+
+| t_end = 20 M | nr=136, nt=318 | nr=136, nt=530 | nr=272, nt=318 | nr=272, nt=530 |
+|---|---:|---:|---:|---:|
+| absolute ∇·B | 7.76e-11 | 1.20e-10 | 1.58e-10 | 2.35e-10 |
+| old normalised | 6.81e-13 | 6.33e-13 | **1.39e-12** | **1.24e-12** |
+
+The old measure is **flat under dθ refinement**, 6.81e-13 to 6.33e-13 across a
+factor 1.667, and **doubles under dr refinement**, 2.03 at nt=318 and 1.95 at
+nt=530, while the absolute divergence follows 1/(dr dθ) as this document
+already recorded it would. The 2.033 that D2 produced at t_end=300 M is the
+same arithmetic.
+
+**This does not reopen criterion A.** Its convergence study refined dθ alone,
+and the scan shows the old measure is sound in exactly that direction. The
+three admissible grids of [10, 44] were read under a guard that was valid for
+the refinement they used. What the old measure cannot do is carry a bound
+across a change of dr, which is what D2 is.
+
+#### The measure that replaces it as the enforced bound
+
+Each corner's divergence is divided by the scale of the very terms differenced
+**at that corner**, |S^r|/dr + |S^θ|/dθ taken from the same four states. It is
+the relative cancellation error of that difference, dimensionless, with no dr
+or dθ left to carry a bound away from its grid.
+
+One restriction is part of the definition, and its reason is recorded because
+it was found the hard way. A relative measure says nothing where the field has
+underflowed: outside the support of the tapered seed the densitised components
+are subnormal residues of order 1e-322, and the ratio of two subnormals is
+arbitrary. Unrestricted, the measure returned **exactly 0.5** at r = 35.125 on
+nt=530 and 1.59e-3 on another grid, from corners holding 1e-322 of field.
+**Only corners carrying at least 1e-3 of the peak cell scale are taken.** The
+fraction is fixed by machine precision and by the level to be resolved, not by
+any result: the rounding floor of a corner holding a fraction f of the peak is
+about ε/f, so f = 1e-3 leaves the measure sensitive to 2e-13, two orders of
+magnitude below the bound it has to test, while a corner holding less than a
+thousandth of the peak field is blind at that level by construction.
+
+Both measures are printed, at every checkpoint and in the closing audit. Every
+value already recorded in this document keeps its meaning, and the enforced
+bound moves to the new one.
+
+#### Invariance, measured before the threshold was chosen
+
+The same four-point scan, with the restriction in place:
+
+| t_end = 20 M | nr=136, nt=318 | nr=136, nt=530 | nr=272, nt=318 | nr=272, nt=530 |
+|---|---:|---:|---:|---:|
+| new measure | 2.00904e-12 | 2.17239e-12 | 2.06759e-12 | 2.29850e-12 |
+| ratio to nr=136, nt=318 | 1.000 | 1.081 | 1.029 | **1.144** |
+
+dθ refined by 1.667 moves it by 8.1 %, dr refined by 2 moves it by 2.9 %, and
+both at once by 14.4 %, against the factor 2.03 that the old measure gives for
+dr alone. The two drifts compose about multiplicatively, 1.081 x 1.029 = 1.112
+against 1.144 observed. The restriction changes **nothing** at nr=136/nt=318, where the
+unrestricted measure returns the same 2.00904e-12 to the last printed digit:
+it removes the underflowed corners and nothing else.
+
+#### Calibration
+
+Calibrated on the cheapest grid whose guards all hold, nt=318, nr=136 on
+[10, 44], over the full 300 M, before any threshold was written down. That run
+also serves as a regression test of the new diagnostic: with the new field and
+the wall clock stripped, its log is **identical line for line** to the log
+committed at `2a579dc` — every `fit`, every `group`, every `diag`, every
+`@invariant`, the closing audit and the `criterion` line, and the old measure
+reproduces 6.83157e-13 to the last digit. The diagnostic touches no
+arithmetic.
+
+| | value |
+|---|---:|
+| old normalised ∇·B | 6.83157e-13 |
+| **new measure, peak over the run** | **6.65022e-12** |
+| new measure, first checkpoint | 1.64595e-12 |
+| verdict | pass |
+
+The measure grows through a run, by about a factor four from the first
+checkpoint to the last, which is why the calibration is taken over the full
+300 M and not from a short run.
+
+#### The threshold, declared here
+
+**The enforced bound on the new measure is 1.0e-11**, that is 1.50 times the
+calibration value of 6.65022e-12, rounded up.
+
+The margin is chosen to discriminate, and that is the whole point of writing
+it here. D2 refines dr alone, for which the scan measures a drift of 2.9 %, so
+the value to expect is about **6.84e-12**. A failure of invariance would
+instead double it, to about **1.37e-11**. The bound is placed between the two,
+essentially at their geometric mean of 9.68e-12 rounded up: it accepts the
+expected value with 46 % of room, which is three times the largest drift
+measured anywhere on the refinement square, and it rejects the failure
+signature.
+
+**The declared consequences, both of them.**
+
+* If D2 returns a new measure near 6.84e-12, that is the calibration times
+  the 2.9 % the scan measured for dr, the correction is confirmed, the grid is
+  admissible, and D2 is read by the rule declared at `133f50f` with its
+  threshold of 0.01 on the inner-band median.
+* If D2 returns a new measure at or above 1.0e-11, and in particular if it
+  returns about 1.37e-11, **the correction has failed, the grid
+  stays inadmissible, and D2 is still not read.** Constraint preservation at
+  dr=0.125 then becomes the blocking issue ahead of the inner-band diagnosis,
+  exactly as point 3d said for the old measure. No third normalisation will be
+  invented to recover the grid.
+
+**No substitution, in either outcome.** This declaration does not permit
+relaxing the 0.25 residual guard, which D2's outer band already approaches at
+0.247351, nor reading a band whose grid is inadmissible, nor reporting the
+inner-band median of an inadmissible grid as an indication.
+
+#### What this correction does not do
+
+* **It does not revisit any verdict.** Criterion A stays declared on [10, 44]
+  as committed at `6218c2d`, on three grids refined in dθ, the direction in
+  which the old measure is sound.
+* **The new measure's value is known on one grid of that sequence only**,
+  nt=318. If a future reading needs it on nt=424 and nt=530, those grids must
+  be re-run; their values are not inferred here.
+* **It says nothing about the time step.** D3 recorded that the CFL bound ties
+  dt to the innermost radius and that the test reports neither dt nor the step
+  count. That remains owed and is not addressed here.

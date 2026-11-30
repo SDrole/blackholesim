@@ -381,6 +381,25 @@ FiniteVolumeMHD::DivergencePeak FiniteVolumeMHD::divergencePeak() const {
     DivergencePeak out{};
     if (ny_==1) return out; // Bx constant by the constructor and identically zero normal flux.
     const int start=centers_.empty()?0:1;
+    // A relative measure says nothing where the field has underflowed. Outside
+    // the support of a tapered seed the densitised components are subnormal
+    // residues of order 1e-322, and the ratio of two subnormals is arbitrary:
+    // such a corner once returned exactly 0.5 on an otherwise admissible grid.
+    // Only corners carrying at least this fraction of the peak cell scale are
+    // taken. The fraction is fixed by machine precision and by the level being
+    // tested, not by any result: the rounding floor of a corner holding a
+    // fraction f of the peak is about eps/f, so f=1e-3 leaves the measure
+    // sensitive to 2e-13, two orders below the bound it has to resolve, while
+    // a corner holding less than a thousandth of the peak field is blind at
+    // that level by construction.
+    constexpr double kCornerFloor=1e-3;
+    double peakCellScale=0;
+    for (int j=0;j<ny_;++j) for (int i=0;i<nx_;++i) {
+        const auto& s=state_[index(i,j)];
+        peakCellScale=std::max(peakCellScale,
+                               std::abs(s[5])/dx_+std::abs(s[6])/dy_);
+    }
+    const double cornerFloor=kCornerFloor*peakCellScale;
     for (int j=start;j<ny_;++j) for (int i=start;i<nx_;++i) {
         const auto& c=state_[index(i,j)];
         const auto& l=state_[index(i-1,j)];
@@ -393,9 +412,11 @@ FiniteVolumeMHD::DivergencePeak FiniteVolumeMHD::divergencePeak() const {
                                  std::max(std::abs(b[5]),std::abs(lb[5])));
         const double sy=std::max(std::max(std::abs(c[6]),std::abs(l[6])),
                                  std::max(std::abs(b[6]),std::abs(lb[6])));
-        // A field-free corner has no scale and is skipped rather than made 0/0.
+        // A field-free corner has no scale and is skipped rather than made 0/0,
+        // and so is a corner below the floor declared above.
         const double scale=sx/dx_+sy/dy_;
-        if (scale>0) out.relative=std::max(out.relative,std::abs(div)/scale);
+        if (scale>0 && scale>=cornerFloor)
+            out.relative=std::max(out.relative,std::abs(div)/scale);
     }
     return out;
 }

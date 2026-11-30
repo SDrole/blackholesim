@@ -612,8 +612,14 @@ void audit(const ModeTorus& setup, const FiniteVolumeMHD& run, double mass0,
               // value already recorded in the documentation stays comparable.
               // The enforced bound below is still the old one in this commit.
               << " div_cell_relative=" << run.peakCellRelativeDivergence() << "\n";
+    // The enforced div B bound is the per-cell normalised measure at 1.0e-11,
+    // declared in docs/S5_S7_VALIDATION.md with its calibration before any
+    // grid was read against it. The global-scale form above stays printed, so
+    // every value already recorded keeps its meaning, but it cannot carry a
+    // bound across a change of dr: it doubles when dr halves, for a purely
+    // arithmetic reason, and that is measured in the same section.
     if (!(std::abs(massResidual) < 1e-10 && std::abs(energyResidual) < 1e-10 &&
-          relativeDivergence < 1e-12 && floors == totals.energy &&
+          run.peakCellRelativeDivergence() < 1e-11 && floors == totals.energy &&
           repairs == totals.energyRecovery))
         throw std::runtime_error("Torus conservation or counter budget failed");
     if (!(totals.density || totals.sigma || totals.lorentz) &&
