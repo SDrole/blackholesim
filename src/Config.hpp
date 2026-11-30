@@ -15,21 +15,21 @@ struct Config {
     // --- Image ---
     int width   = 1920;
     int height  = 1080;         // 16:9 Full HD
-    int samples = 4;            // anti-aliasing : S x S rayons par pixel (4 -> 16 spp)
-    double exposure = 0.6;      // exposition globale avant tone-mapping
+    int samples = 4;            // anti-aliasing: S x S rays per pixel (4 -> 16 spp)
+    double exposure = 0.6;      // global exposure before tone mapping
 
-    // --- Trou noir (Kerr) ---
-    double M    = 1.0;          // masse
+    // --- Black hole (Kerr) ---
+    double M    = 1.0;          // mass
     double spin = 0.9;          // a/M  (0 = Schwarzschild, ->1 = extremal)
 
     // --- Camera (distant observer, image plane in impact parameters) ---
-    double cameraDistance    = 1000.0;  // r_obs (grand : relations de Bardeen exactes)
+    double cameraDistance    = 1000.0;  // r_obs (large: exact Bardeen relations)
     double cameraInclination = 12.0;    // angle (deg) above the equatorial plane
-    double imageHalfWidth    = 26.0;    // demi-largeur du plan image (en M)
+    double imageHalfWidth    = 26.0;    // half-width of the image plane (in M)
 
     // --- Novikov-Thorne accretion disc (equatorial plane, from ISCO to edge) ---
     bool   diskEnabled    = true;
-    double diskOuter      = 22.0;       // bord externe (en M) ; bord interne = ISCO
+    double diskOuter      = 22.0;       // outer edge (in M); inner edge = ISCO
     double diskTempScaleK = 7000.0;     // temperature (K) at the peak of the profile
     double dopplerExponent = 4.0;       // relativistic amplification (bolometric g^4)
 
@@ -38,7 +38,7 @@ struct Config {
     // volume stays optically thin. Raising diskOpacity makes the front face
     // optically thick: the emission saturates at the source function and the
     // turbulence filaments become discernible again in the ultra-bright zone.
-    double diskExposure = 0.8;          // multiplicateur d'exposition du disque (GPU)
+    double diskExposure = 0.8;          // exposure multiplier of the disc (GPU)
     double diskOpacity  = 1.2;          // χ = diskOpacity · density (1 = former thin render)
     double diskScaleHeightRatio = 0.025; // H(r)/r: geometric half-thickness of the torus
 
@@ -70,14 +70,14 @@ struct Config {
     // to the radius r and the angle φ, co-rotated at the relativistic
     // Keplerian speed Ω(r) = √M/(r^{3/2}+a√M) as a function of time t:
     // filaments, spiral arms.
-    double diskNoiseStrength = 0.85;    // amplitude de modulation (0 = disque lisse)
+    double diskNoiseStrength = 0.85;    // modulation amplitude (0 = smooth disc)
     double diskNoiseFreq     = 0.55;    // base spatial frequency of the noise (1/M)
     int    diskNoiseOctaves  = 5;       // fBm octaves (detail of the filaments)
     double diskNoiseLacunarity = 2.15;  // frequency factor between octaves
     double diskNoiseGain     = 0.55;    // amplitude decay between octaves
     int    diskSpiralArms    = 2;       // number of spiral arms (0 = none)
-    double diskSpiralPitch   = 2.6;     // serrage logarithmique des bras
-    double diskSpiralStrength = 0.45;   // contraste des bras spiraux
+    double diskSpiralPitch   = 2.6;     // logarithmic tightness of the arms
+    double diskSpiralStrength = 0.45;   // contrast of the spiral arms
     // Time evolution of the noise field (on top of the rigid co-rotation):
     // shifts the fractal phase from frame to frame for a "living" turbulence
     // (filaments that form and dissipate), not merely a rotating one.
@@ -104,7 +104,7 @@ struct Config {
     double starBrightness = 1.0;        // global gain of the star field
 
     // --- Animation (frame-by-frame video sequence) -----------------------------
-    double time         = 0.0;          // phase temporelle (rotation du disque), en M
+    double time         = 0.0;          // time phase (rotation of the disc), in M
     double cameraAzimuth = 0.0;         // azimuth of the camera on its ZAMO orbit (rad)
     bool   animate      = false;        // animation mode (driven from the CLI)
     int    animFrames   = 120;          // number of images in the sequence
@@ -140,7 +140,7 @@ struct Config {
     double carterTolerance = 1e-6;  // maximum admissible drift of K along the ray
 
 
-    // --- Sortie ---
+    // --- Output ---
     std::string outputDir = "output";
     bool writeImage    = true;
     bool writeMatrices = true;

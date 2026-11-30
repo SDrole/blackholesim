@@ -19,8 +19,8 @@ struct PlasmaState {
     double Theta_e = 0.0;   // dimensionless electron temperature kT_e/(m_e c²)
                              // - not populated before step 2 (R-high/R-low prescription)
 
-    // Fluid four-velocity (contravariant, Boyer-Lindquist coordinates
-    // locales) : u^t, u^r, u^theta, u^phi.
+    // Fluid four-velocity (contravariant, local Boyer-Lindquist
+    // coordinates): u^t, u^r, u^theta, u^phi.
     double u4[4] = {0.0, 0.0, 0.0, 0.0};
 
     // Magnetic field four-vector (contravariant, same frame). In the

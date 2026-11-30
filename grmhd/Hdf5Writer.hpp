@@ -11,7 +11,7 @@ namespace grmhd {
 // tested, not to produce a complete GRMHD snapshot (which would make no
 // sense: there is neither a magnetic field nor a curved metric before S5/S4).
 //
-// ---- ORIENTATION VERS LE CONTRAT iharm/HARM ---------------------------------
+// ---- ORIENTATION TOWARDS THE iharm/HARM CONTRACT ---------------------------------
 // The dataset names follow the iharm convention (`prims/RHO`, `prims/UU`,
 // `prims/U1..U3`) so that the S4 reader does not have to handle two schemas.
 //

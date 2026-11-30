@@ -53,7 +53,7 @@ int runAnimation(Config cfg, const Kerr& bh) {
     const double Ttotal = cfg.animDiskTurns * 2.0 * kPi / OmegaPeak;   // duration (in M)
     const double azTotal = cfg.animCameraOrbitDeg * kPi / 180.0;
 
-    std::cout << "  Mode ANIMATION : " << frames << " images\n"
+    std::cout << "  ANIMATION mode: " << frames << " frames\n"
               << "  Flux peak radius r* = " << rPeak << "  ->  Ω(r*) = " << OmegaPeak << "\n"
               << "  Sequence duration = " << Ttotal << " M  (" << cfg.animDiskTurns
               << " Keplerian turn(s) at the peak)\n"
@@ -77,7 +77,7 @@ int runAnimation(Config cfg, const Kerr& bh) {
         if (res.image.writeBMP(path))
             std::cout << "  [" << (f + 1) << "/" << frames << "] -> " << path << "\n";
         else
-            std::cerr << "  ECHEC ecriture " << path << "\n";
+            std::cerr << "  WRITE FAILED " << path << "\n";
     }
     const auto t1 = std::chrono::steady_clock::now();
 
@@ -93,14 +93,14 @@ int runAnimation(Config cfg, const Kerr& bh) {
 
 void printBanner(const Config& cfg, const Kerr& bh) {
     std::cout << "==================================================\n"
-              << "  Simulateur de trou noir de Kerr (en rotation)\n"
+              << "  Kerr (rotating) black hole simulator\n"
               << "  null geodesics, canonical Hamiltonian, G = c = 1\n"
               << "==================================================\n"
-              << "  Masse M            : " << bh.mass() << "\n"
+              << "  Mass M             : " << bh.mass() << "\n"
               << "  Spin a/M           : " << bh.spinStar()
               << "   (a = " << bh.spin() << ")\n"
-              << "  Horizon externe r+ : " << bh.horizonOuter() << "\n"
-              << "  Horizon interne r- : " << bh.horizonInner() << "\n"
+              << "  Outer horizon r+   : " << bh.horizonOuter() << "\n"
+              << "  Inner horizon r-   : " << bh.horizonInner() << "\n"
               << "  Ergosphere (eq.)   : " << bh.ergosphereEquator() << "\n"
               << "  ISCO (prograde)    : " << bh.iscoPrograde() << "\n"
               << "  Image              : " << cfg.width << " x " << cfg.height
@@ -120,10 +120,10 @@ void printBanner(const Config& cfg, const Kerr& bh) {
 int main(int argc, char** argv) {
     Config cfg;
 
-    // Mode animation :
-    //   blackholesim anim [images] [spin a/M] [dossier_sortie] [largeur] [hauteur] [AA]
-    // Image fixe :
-    //   blackholesim [largeur] [hauteur] [AA] [spin a/M] [dossier_sortie]
+    // Animation mode:
+    //   blackholesim anim [frames] [spin a/M] [output_dir] [width] [height] [AA]
+    // Still image:
+    //   blackholesim [width] [height] [AA] [spin a/M] [output_dir]
     if (argc >= 2 && std::strcmp(argv[1], "anim") == 0) {
         cfg.animate = true;
         if (argc >= 3) cfg.animFrames = std::max(1, std::atoi(argv[2]));
@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
         return runAnimation(cfg, bh);
     }
 
-    // CLI :  blackholesim [largeur] [hauteur] [AA] [spin a/M] [dossier_sortie]
+    // CLI:  blackholesim [width] [height] [AA] [spin a/M] [output_dir]
     if (argc >= 2) cfg.width   = std::max(1, std::atoi(argv[1]));
     if (argc >= 3) cfg.height  = std::max(1, std::atoi(argv[2]));
     if (argc >= 4) cfg.samples = std::max(1, std::atoi(argv[3]));
@@ -181,9 +181,9 @@ int main(int argc, char** argv) {
         const auto fHit = (dir / "hit_type.csv").string();
         const auto fCar = (dir / "carter_drift.csv").string();
         if (writeMatrixCSV(fRed, res.redshift, res.width, res.height))
-            { std::cout << "  -> " << fRed << "  (facteur g du disque)\n"; ++written; }
+            { std::cout << "  -> " << fRed << "  (g factor of the disc)\n"; ++written; }
         if (writeMatrixCSV(fHit, res.hitType, res.width, res.height))
-            { std::cout << "  -> " << fHit << "  (0=fond 1=disque 2=horizon)\n"; ++written; }
+            { std::cout << "  -> " << fHit << "  (0=background 1=disc 2=horizon)\n"; ++written; }
         if (writeMatrixCSV(fCar, res.carterDrift, res.width, res.height))
             { std::cout << "  -> " << fCar << "  (relative drift of K)\n"; ++written; }
     }

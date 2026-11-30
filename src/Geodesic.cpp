@@ -10,7 +10,7 @@ State geodesicRHS(const State& s, const Kerr& bh, const Constants& c) {
     const double E = c.E, Lz = c.Lz;
 
     const double r = s.r;
-    const double sinT = std::max(std::sin(s.theta), 1e-6);   // plancher : axe polaire
+    const double sinT = std::max(std::sin(s.theta), 1e-6);   // floor: polar axis
     const double cosT = std::cos(s.theta);
     const double s2 = sinT * sinT;
 
@@ -57,7 +57,7 @@ double carterK(const State& s, const Kerr& bh, const Constants& c) {
     const double sinT = std::max(std::sin(s.theta), 1e-6);
     const double cosT = std::cos(s.theta);
 
-    // Q = p_θ² + cos²θ ( Lz²/sin²θ - a²E² ) ,  puis  K = Q + (Lz - aE)².
+    // Q = p_θ² + cos²θ ( Lz²/sin²θ - a²E² ) ,  then  K = Q + (Lz - aE)².
     const double Q = s.pth * s.pth + cosT * cosT * (Lz * Lz / (sinT * sinT) - a * a * E * E);
     const double LmaE = Lz - a * E;
     return Q + LmaE * LmaE;

@@ -74,7 +74,7 @@ namespace grmhd {
 struct PrimitiveState {
     double rho = 0.0;        // rest-mass density
     double u   = 0.0;        // internal energy density
-    double utilde[3] = {0.0, 0.0, 0.0};   // ũ^i (sans contrainte)
+    double utilde[3] = {0.0, 0.0, 0.0};   // ũ^i (unconstrained)
 };
 
 struct ConservedState {
@@ -91,7 +91,7 @@ enum class RecoveryFailure {
     NonFiniteInput,        // NaN/Inf in the conserved state
     NonPositiveDensity,    // D <= 0
     EnergyBelowMomentum,   // E = τ+D <= |S|: inadmissible conserved state (v >= 1)
-    BracketFailed,         // impossible d'encadrer la racine
+    BracketFailed,         // cannot bracket the root
     NoConvergence,         // iterations exhausted
     UnphysicalResult,      // solution found but outside the physical domain
     NegativeInternalEnergy // u < 0 by cancellation: a CONDITIONING limit,

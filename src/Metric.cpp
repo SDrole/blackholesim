@@ -35,12 +35,12 @@ Kerr::ZamoFrame Kerr::zamo(double r, double theta) const {
 }
 
 double Kerr::iscoPrograde() const {
-    // Formule de Bardeen, Press & Teukolsky (1972).
+    // Bardeen, Press & Teukolsky (1972) formula.
     const double as = a_ / M_;
     const double a2 = as * as;
     const double Z1 = 1.0 + std::cbrt(1.0 - a2) * (std::cbrt(1.0 + as) + std::cbrt(1.0 - as));
     const double Z2 = std::sqrt(3.0 * a2 + Z1 * Z1);
-    // Signe '-' : orbite prograde (co-rotative).
+    // Sign '-': prograde (co-rotating) orbit.
     return M_ * (3.0 + Z2 - std::sqrt((3.0 - Z1) * (3.0 + Z1 + 2.0 * Z2)));
 }
 
@@ -62,7 +62,7 @@ double Kerr::diskRedshift(double r, double Lz, double alphaObs, double omegaObs)
     //   E_loc = (1 - ω_obs Lz) / α_obs      (receiver: ZAMO at the camera)
     const double ut = orbitalUt(r);
     const double denom = alphaObs * ut * (1.0 - orbitalOmega(r) * Lz);
-    if (denom <= 1e-6) return 0.0;     // garde-fou (faisceau quasi tangent)
+    if (denom <= 1e-6) return 0.0;     // guard (nearly tangent beam)
     return (1.0 - omegaObs * Lz) / denom;
 }
 

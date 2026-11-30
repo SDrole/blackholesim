@@ -58,7 +58,7 @@ __constant__ int c_perm[512];
 
 // --- Scene parameters passed to the kernel (POD, passed by value) ------------
 struct GpuParams {
-    double M, a;                       // masse, spin (longueur)
+    double M, a;                       // mass, spin (length)
     int    W, H, S;                    // width, height, SSAA (S×S samples)
     double exposure;
 
@@ -66,12 +66,12 @@ struct GpuParams {
     double rObs, thetaObs, halfWidth, halfHeight;
     double obsLapse, obsOmega, obsSigma, obsDelta, obsGphiphi, obsSin, obsCos;
 
-    // Disque de Novikov-Thorne.
+    // Novikov-Thorne disc.
     int    diskEnabled;
     double isco, diskOuter, diskShapeMax, diskTempScaleK, diskPeakR, diskGain;
     double diskExposure, diskOpacity;   // volumetric contrast (exposure + opacity χ)
-    double opacitySpectralIndex;        // χ_λ ∝ (λref/λ)^indice : auto-absorption chromatique
-    double planckNorm;                  // calibration luminance de dev_planckB (cf. commentaire)
+    double opacitySpectralIndex;        // χ_λ ∝ (λref/λ)^index: chromatic self-absorption
+    double planckNorm;                  // luminance calibration of dev_planckB (cf. the comment)
 
     // Plasma texture (fBm + spiral arms) + MHD anisotropy (Keplerian shear).
     double noiseStrength, noiseFreq, noiseLacunarity, noiseGain;
@@ -87,9 +87,9 @@ struct GpuParams {
     double photonRingRadius, photonRingStep;
     int    ringSupersample;
 
-    // LUT couleur (Planck ⊗ CIE) et ciel.
+    // Colour LUT (Planck ⊗ CIE) and sky.
     double lutTmin, lutTmax, lutInvStep;
-    int    lutSize;                    // dernier index valide (= taille - 1)
+    int    lutSize;                    // last valid index (= size - 1)
     int    skyW, skyH, skyLoaded;
     double starDensity, starBrightness;
 
@@ -111,7 +111,7 @@ __device__ __forceinline__ GState operator*(double s, const GState& a) {
 }
 
 struct GPhoton { GState s; double E, Lz, Q, K; };
-struct GSample { double3 color; double g; double drift; int hit; };  // hit : 0 fond,1 disque,2 horizon
+struct GSample { double3 color; double g; double drift; int hit; };  // hit: 0 background, 1 disc, 2 horizon
 
 __device__ __forceinline__ double clampd(double x, double lo, double hi) {
     return x < lo ? lo : (x > hi ? hi : x);
@@ -448,7 +448,7 @@ __device__ __forceinline__ float dev_shearAspect(float r, const GpuParams& p) {
     const float OmPeak = (float)dev_orbitalOmega(p.diskPeakR, p.M, p.a);
     const float tau    = (float)p.shearWindup * (2.0f * (float)BH_PI) / fmaxf(OmPeak, 1e-6f);
     const float St     = (float)p.shearGain * S * tau;
-    return __fsqrt_rn(1.0f + St * St);                                 // rapport d'aspect ellipse
+    return __fsqrt_rn(1.0f + St * St);                                 // ellipse aspect ratio
 }
 
 __device__ float dev_mhdDensityFactor(double r, double sinT, double cosT, double phi,
@@ -652,7 +652,7 @@ __device__ GSample dev_traceRay(const GPhoton& ph, const float3* lut, const floa
     const float kAbs       = (float)p.diskOpacity;                 // χ = kAbs · density
     const float kSrc       = (float)(p.diskGain * p.diskExposure); // j/χ = kSrc · g⁴ · Planck(T_obs)
     const float marchStep  = 0.05f;                               // maximum λ step imposed inside the volume
-    const float3 chi       = dev_opacitySpectrum(p);               // χ_λ/χ0 par canal (R,G,B)
+    const float3 chi       = dev_opacitySpectrum(p);               // χ_λ/χ0 per channel (R,G,B)
 
     double h = p.stepInitial;
     double maxDrift = 0.0;
@@ -716,7 +716,7 @@ __device__ GSample dev_traceRay(const GPhoton& ph, const float3* lut, const floa
                             dz = (float)(c1.z - c0.z);
                 const float ds = __fsqrt_rn(dx * dx + dy * dy + dz * dz);
 
-                // Thermodynamique + redshift relativiste complet : T_obs = g·T_local.
+                // Thermodynamics + full relativistic redshift: T_obs = g·T_local.
                 const float Tloc = dev_ntTemperature((float)rm, p);
                 float g = (float)dev_diskRedshift(rm, Lz, p.obsLapse, p.obsOmega, p);
                 g = dev_clampf(g, 0.02f, 8.0f);
@@ -961,7 +961,7 @@ RenderResult Renderer::renderGPU() const {
         CUDA_CHECK(cudaMemcpyToSymbol(c_perm, p512, sizeof(p512)));
     }
 
-    // --- LUT couleur (Vec3 double -> float3) -------------------------------------
+    // --- Colour LUT (Vec3 double -> float3) -------------------------------------
     std::vector<float3> lutHost(tempLUT_.size());
     for (size_t i = 0; i < tempLUT_.size(); ++i)
         lutHost[i] = make_float3((float)tempLUT_[i].x, (float)tempLUT_[i].y, (float)tempLUT_[i].z);
@@ -969,7 +969,7 @@ RenderResult Renderer::renderGPU() const {
     CUDA_CHECK(cudaMalloc(&d_lut, lutHost.size() * sizeof(float3)));
     CUDA_CHECK(cudaMemcpy(d_lut, lutHost.data(), lutHost.size() * sizeof(float3), cudaMemcpyHostToDevice));
 
-    // --- Texture de ciel optionnelle (triplets RGB -> float3) --------------------
+    // --- Optional sky texture (RGB triplets -> float3) --------------------
     float3* d_sky = nullptr;
     if (skyLoaded_ && skyW_ > 0 && skyH_ > 0) {
         std::vector<float3> skyHost((size_t)skyW_ * skyH_);
@@ -1015,7 +1015,7 @@ RenderResult Renderer::renderGPU() const {
     cudaFree(d_fb); cudaFree(d_g); cudaFree(d_hit); cudaFree(d_carter);
     cudaFree(d_lut); if (d_sky) cudaFree(d_sky);
 
-    // --- Construction du RenderResult (image HDR + cartes) ----------------------
+    // --- Building the RenderResult (HDR image + maps) ----------------------
     RenderResult out;
     out.width = W; out.height = H;
     out.image = Image(W, H);

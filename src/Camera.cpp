@@ -20,7 +20,7 @@ Camera::Camera(const Config& cfg, const Kerr& bh)
 Photon Camera::generateRay(int i, int j, double offX, double offY) const {
     const double a = bh_.spin();
 
-    // Plan image : α horizontal (droite +), β vertical (haut +), en M.
+    // Image plane: α horizontal (right +), β vertical (up +), in M.
     const double alpha = (2.0 * (i + offX) / width_  - 1.0) * halfWidth_;
     const double beta  = (1.0 - 2.0 * (j + offY) / height_) * halfHeight_;
 
@@ -30,19 +30,19 @@ Photon Camera::generateRay(int i, int j, double offX, double offY) const {
     // Pinhole camera (focal length = r_obs) mounted on the ZAMO, aimed at the
     // centre: ingoing radial direction -e_r, image axes aligned on (e_θ, e_φ).
     // Unit viewing direction n̂ in the orthonormal frame (e_r, e_θ, e_φ).
-    const double xh = alpha / rObs_;     // tan de l'angle image horizontal
-    const double yv = beta  / rObs_;     // tan de l'angle image vertical
+    const double xh = alpha / rObs_;     // tan of the horizontal image angle
+    const double yv = beta  / rObs_;     // tan of the vertical image angle
     double nr = -1.0, nth = yv, nph = -xh;            // β -> +e_θ , α -> -e_φ
     const double inv = 1.0 / std::sqrt(nr * nr + nth * nth + nph * nph);
     nr *= inv; nth *= inv; nph *= inv;                // |n̂| = 1
 
-    // Quadrivecteur impulsion local du photon : p^(a) = E_loc (1, n̂). Passage
+    // Local photon momentum four-vector: p^(a) = E_loc (1, n̂). Passage
     // ZAMO frame -> coordinates: Lz = √g_φφ n_φ E_loc, E = (α + ω√g_φφ n_φ)E_loc,
     // p_θ = √Σ n_θ E_loc, p_r = √(Σ/Δ) n_r E_loc. We normalise E = 1 (Killing
     // energy) by setting E_loc = 1/Ẽ, which rescales the whole covector p_μ by
     // 1/Ẽ (the null geodesic is unchanged: H = 0 preserved).
     const double sqrtGpp = std::sqrt(z.gphiphi);
-    const double Etilde  = z.lapse + z.omega * sqrtGpp * nph;     // E pour E_loc = 1
+    const double Etilde  = z.lapse + z.omega * sqrtGpp * nph;     // E such that E_loc = 1
 
     Constants c;
     c.E  = 1.0;

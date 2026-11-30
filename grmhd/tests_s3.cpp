@@ -67,7 +67,7 @@ void testPhysicalFlux() {
         const double p = eos.pressure(P.rho, P.u);
         double worst = 0.0;
         worst = std::max(worst, std::fabs(F[0]));            // no mass flux
-        worst = std::max(worst, std::fabs(F[1] - p) / p);    // = pression
+        worst = std::max(worst, std::fabs(F[1] - p) / p);    // = pressure
         worst = std::max(worst, std::fabs(F[2]));
         worst = std::max(worst, std::fabs(F[3]));
         worst = std::max(worst, std::fabs(F[4]));            // no energy flux
@@ -121,7 +121,7 @@ void testPhysicalFlux() {
         report("A4 identity F_tau: (tau+p)v == S^x - D v^x", worst, 1e-13);
     }
 
-    // A5 — limite newtonienne : F_{S_x} -> rho v² + p  quand v << 1.
+    // A5 — Newtonian limit: F_{S_x} -> rho v² + p  when v << 1.
     {
         std::printf("       Newtonian limit of the momentum flux:\n");
         double worstRatio = 0.0;
@@ -133,7 +133,7 @@ void testPhysicalFlux() {
             const double p = eos.pressure(P.rho, P.u);
             const double newton = P.rho * v * v + p;
             const double rel = std::fabs(F[1] - newton) / newton;
-            std::printf("         v = %-8.0e  F_Sx = %.8e  newtonien = %.8e  ecart/v^2 = %.3f\n",
+            std::printf("         v = %-8.0e  F_Sx = %.8e  newtonian = %.8e  discrepancy/v^2 = %.3f\n",
                         v, F[1], newton, rel / (v * v));
             worstRatio = std::max(worstRatio, rel / (v * v));
         }
@@ -147,7 +147,7 @@ void testPhysicalFlux() {
 void testCharacteristics() {
     const IdealGasEOS eos(4.0 / 3.0);
 
-    // B1 — limite v -> 0 : lambda_pm -> ± c_s.
+    // B1 — limit v -> 0: lambda_pm -> ± c_s.
     {
         double worst = 0.0;
         for (double uu : {0.1, 1.0, 10.0}) {
@@ -221,8 +221,8 @@ void testCharacteristics() {
         const FluidVars f = makeFluidVars(P, eos);
         const SignalSpeeds s = characteristicSpeeds(f, 0);
         const double naive = f.v[0] + std::sqrt(f.cs2);
-        std::printf("       contre-exemple (vx=0.9, vt=0.3, c_s=%.4f) :\n"
-                    "         naif v+c_s = %.4f  %s   |  correct lambda+ = %.4f\n",
+        std::printf("       counter-example (vx=0.9, vt=0.3, c_s=%.4f):\n"
+                    "         naive v+c_s = %.4f  %s   |  correct lambda+ = %.4f\n",
                     std::sqrt(f.cs2), naive,
                     (naive >= 1.0 ? "(SUPERLUMINAL!)" : "(subluminal but wrong)"),
                     s.lambdaPlus);
@@ -343,7 +343,7 @@ void testGlobalConservation() {
     const double eD = std::fabs(D1 - D0) / std::fabs(D0);
     const double eS = std::fabs(S1[0] - S0[0]) / std::max(std::fabs(S0[0]), 1e-30);
     const double eT = std::fabs(T1 - T0) / std::fabs(T0);
-    std::printf("       domaine periodique, %d pas : dSum(D)=%.3e dSum(Sx)=%.3e dSum(tau)=%.3e\n",
+    std::printf("       periodic domain, %d steps: dSum(D)=%.3e dSum(Sx)=%.3e dSum(tau)=%.3e\n",
                 nsteps, eD, eS, eT);
     std::printf("       floors: rho=%lld u=%lld | coldAtMachinePrec=%lld | recoveryFail=%lld\n",
                 s.counters().rhoFloored, s.counters().uFloored,
@@ -503,7 +503,7 @@ void testForcedRecoveryFailureAbort() {
                s.counters().recoveryFailures == recFailBefore);
     reportBool("D8f no non-conservative resynchronisation under Abort",
                s.counters().conservativeResyncs == 0);
-    std::printf("       Abort : failure='%s' cellule=%d etage=%d | t inchange=%.17g\n",
+    std::printf("       Abort: failure='%s' cell=%d stage=%d | t unchanged=%.17g\n",
                 toString(r.failure), r.failedCell, r.failedStage, s.time());
 
     // advanceTo must not "swallow" the failure either.
@@ -565,7 +565,7 @@ void testAbortRollbackAtStage2() {
     }
     reportBool("D8h3 U restored identically (bitwise)", maxDU == 0.0);
     reportBool("D8h4 P restored identically (bitwise)", maxDP == 0.0);
-    std::printf("       Rollback etage 2 : max|dU|=%.3e  max|dP|=%.3e  t inchange=%.17g\n",
+    std::printf("       Rollback stage 2: max|dU|=%.3e  max|dP|=%.3e  t unchanged=%.17g\n",
                 maxDU, maxDP, s.time());
 }
 
@@ -581,7 +581,7 @@ void testDiagnosticsAreTransactional() {
     // A deliberately HIGH floor: guarantees that floors trigger at every
     // stage. Without that the test would be meaningless.
     cfg.floors.enabled = true;
-    cfg.floors.rhoMin  = 0.9;    // densite initiale ~1 +- 0.2 -> floors surs
+    cfg.floors.rhoMin  = 0.9;    // initial density ~1 +- 0.2 -> floors guaranteed
     cfg.floors.uMin    = 1e-15;
 
     auto ic = [](double x) { return mkPrim(1.0 + 0.2 * std::sin(2.0 * M_PI * x), 1.0, 0.1); };
@@ -639,7 +639,7 @@ void testDiagnosticsAreTransactional() {
                !r.ok && r.failedStage == 2 && r.failedCell == faultCell);
     reportBool("D11c the time has not advanced", s.time() == tBefore);
 
-    // Etat : bit a bit.
+    // State: bitwise.
     double maxDU = 0.0;
     const std::vector<ConservedState>& nowU = s.conserved();
     const std::vector<PrimitiveState>& nowP = s.primitives();
@@ -733,9 +733,9 @@ void testSmoothConvergence() {
     const double v0 = 0.2, tEnd = 0.5;
     const double amp = 1e-3;   // weak => stays in the linear/smooth regime
 
-    std::printf("       advection d'une perturbation lisse (v=%.2f, t=%.2f, amp=%.0e) :\n",
+    std::printf("       advection of a smooth perturbation (v=%.2f, t=%.2f, amp=%.0e):\n",
                 v0, tEnd, amp);
-    std::printf("         %-6s %-12s %-12s %-12s %s\n", "nx", "L1", "L2", "Linf", "ordre L1");
+    std::printf("         %-6s %-12s %-12s %-12s %s\n", "nx", "L1", "L2", "Linf", "L1 order");
 
     double prevL1 = 0.0;
     double bestOrder = 0.0;
@@ -770,7 +770,7 @@ void testSmoothConvergence() {
         if (prevL1 > 0.0) order = std::log2(prevL1 / l1);
         std::printf("         %-6d %-12.4e %-12.4e %-12.4e %s%.2f\n",
                     nx, l1, l2, linf, prevL1 > 0.0 ? "" : "   -  ", order);
-        // Plancher d'arrondi estime : amp * eps * (nb d'operations) ~ 1e-3*1e-13
+        // Estimated rounding floor: amp * eps * (number of operations) ~ 1e-3*1e-13
         if (prevL1 > 1e-13 && l1 > 1e-13) {
             bestOrder = std::max(bestOrder, order);
             measuredAboveFloor = true;
@@ -863,7 +863,7 @@ void testExactSolverJumpConditions() {
 void testOracleSelfConvergence() {
     const double g = 5.0 / 3.0;
     RiemannState pre{10.0, 13.33, 0.0};
-    const double pTarget = 1.4476857;   // ~p* du probleme MM1
+    const double pTarget = 1.4476857;   // ~p* of the MM1 problem
 
     resetRarefactionClampHits();
     std::printf("       convergence of the RK4 quadrature towards the CLOSED form:\n");
@@ -880,7 +880,7 @@ void testOracleSelfConvergence() {
         if (prev > 1e-15 && e > 1e-15) bestOrder = std::max(bestOrder, order);
         prev = e;
     }
-    std::printf("       -> v (forme close) = %.16f\n", vClose);
+    std::printf("       -> v (closed form) = %.16f\n", vClose);
     reportBool("F0b the quadrature converges to the closed form (order >= 3)",
                bestOrder >= 3.0);
     std::printf("          max order observed: %.2f - the CLOSED form is therefore the\n"
@@ -890,12 +890,12 @@ void testOracleSelfConvergence() {
     // Impact on the quantities ACTUALLY used afterwards (p*, v*).
     const RiemannState L{10.0, 13.33, 0.0}, R{1.0, 1e-6, 0.0};
     const ExactRiemannSolution sol = solveExactRiemannSRHD(L, R, g);
-    std::printf("       -> p* = %.15e   v* = %.15e   (residu %.2e, %d iterations)\n",
+    std::printf("       -> p* = %.15e   v* = %.15e   (residual %.2e, %d iterations)\n",
                 sol.pStar, sol.vStar, sol.residual, sol.iterations);
 
     reportBool("F0c the velocity guard of the oracle never triggered",
                rarefactionClampHits() == 0,
-               rarefactionClampHits() == 0 ? "0 declenchement" : "le clamp a agi (!)");
+               rarefactionClampHits() == 0 ? "0 triggers" : "the clamp acted (!)");
 }
 
 struct ShockTubeResult {
@@ -951,21 +951,21 @@ ShockTubeResult runShockTube(const char* label,
     if (verbose) {
         std::printf("         %-22s nx=%-4d t=%.2f CFL=%.2f | L1: rho %.3e  p %.3e  v %.3e\n",
                     label, nx, tEnd, cfl, res.l1rho, res.l1p, res.l1v);
-        std::printf("           p*=%.6e v*=%.6e | pas=%d | floors=%lld coldFlag=%lld recFail=%lld\n",
+        std::printf("           p*=%.6e v*=%.6e | steps=%d | floors=%lld coldFlag=%lld recFail=%lld\n",
                     sol.pStar, sol.vStar, steps, res.floors, res.coldFlags, res.recoveryFails);
         std::printf("           reconFallbacks=%lld  Uresyncs=%lld  solverOk=%s\n",
-                    res.reconFallbacks, res.resyncs, res.solverOk ? "oui" : "NON");
+                    res.reconFallbacks, res.resyncs, res.solverOk ? "yes" : "NO");
     }
     return res;
 }
 
 void testShockTubes() {
-    // Problemes classiques SRHD (famille Marti & Muller). Conditions initiales,
-    // temps, resolution et CFL explicitement consignes.
+    // Classic SRHD problems (Marti & Muller family). Initial conditions,
+    // times, resolution and CFL explicitly recorded.
     struct TubeCfg { const char* name; RiemannState L, R; double g, tEnd; };
     const TubeCfg tubes[] = {
         // Problem 1: moderate relativistic shock.
-        {"MM1 choc modere",  {10.0, 13.33, 0.0}, {1.0, 1e-6, 0.0}, 5.0/3.0, 0.35},
+        {"MM1 moderate shock",  {10.0, 13.33, 0.0}, {1.0, 1e-6, 0.0}, 5.0/3.0, 0.35},
         // Problem 2: strong relativistic blast wave (p_L/p_R = 1e5).
         {"MM2 strong blast", {1.0, 1000.0, 0.0}, {1.0, 0.01,  0.0}, 5.0/3.0, 0.35},
         // Problem with a non-zero initial velocity (contact + shock).
@@ -995,7 +995,7 @@ void testShockTubes() {
         }
         if (!decreasing) allOk = false;
         std::printf("           -> L1(rho) decreasing with the resolution: %s\n",
-                    decreasing ? "OUI" : "NON");
+                    decreasing ? "YES" : "NO");
     }
     reportBool("F1 shock tubes: finite and decreasing errors", allOk);
     reportBool("F2 no recovery failure on the tubes", totalRecFail == 0);
@@ -1008,9 +1008,9 @@ void testShockTubes() {
     // distinguishes "bug in the Riemann solver" from "oscillation of the
     // second-order reconstruction".
     const TubeCfg& t = tubes[0];
-    const ShockTubeResult pcm = runShockTube("PCM (1er ordre)", t.L, t.R, t.g, t.tEnd, 400,
+    const ShockTubeResult pcm = runShockTube("PCM (1st order)", t.L, t.R, t.g, t.tEnd, 400,
                                              Reconstruction::PiecewiseConstant, 0.4, true);
-    const ShockTubeResult plm = runShockTube("PLM/MC (2e ordre)", t.L, t.R, t.g, t.tEnd, 400,
+    const ShockTubeResult plm = runShockTube("PLM/MC (2nd order)", t.L, t.R, t.g, t.tEnd, 400,
                                              Reconstruction::PLM_MC, 0.4, true);
     reportBool("F3 1st order mode available and stable",
                std::isfinite(pcm.l1rho) && pcm.recoveryFails == 0);
@@ -1090,8 +1090,8 @@ void testLorentzBoostInvariance() {
         const double ep = std::fabs(sb.pStar - s0.pStar) / s0.pStar;
         const double evExpected = boost(s0.vStar);
         const double ev = std::fabs(sb.vStar - evExpected);
-        std::printf("         boost du probleme (vb=%.2f) : p* invariant a %.2e,\n"
-                    "           v* suit l'addition relativiste a %.2e\n", vb, ep, ev);
+        std::printf("         boost of the problem (vb=%.2f): p* invariant to %.2e,\n"
+                    "           v* follows the relativistic addition to %.2e\n", vb, ep, ev);
         report("G4a p* invariant under a boost of the problem", ep, 1e-9);
         report("G4b v* follows the relativistic addition", ev, 1e-9);
     }
@@ -1152,7 +1152,7 @@ void testHDF5() {
     reportBool("H7 provenance attributes preserved", attrsOk);
     std::printf("       -> bhsim_stage='%s'  metric='%s'\n", c.stage.c_str(), c.metric.c_str());
     std::printf("          absent_fields='%s'\n", c.absentFields.c_str());
-    std::printf("       -> NOMS/CONVENTIONS preparant iharm (prims/RHO, UU, U1..U3),\n"
+    std::printf("       -> NAMES/CONVENTIONS preparing for iharm (prims/RHO, UU, U1..U3),\n"
                 "          which is NOT a complete iharm snapshot compatibility:\n"
                 "          B1..B3, the FMKS metric/grid and the spin are missing, and the\n"
                 "          geometry is 1D Cartesian. These gaps are declared in the file\n"
@@ -1162,7 +1162,7 @@ void testHDF5() {
 }  // namespace
 
 // =============================================================================
-//  DURCISSEMENT PRE-S4
+//  PRE-S4 HARDENING
 // =============================================================================
 
 // --- Analytic helpers, WRITTEN HERE and not imported from the solver --------
@@ -1178,7 +1178,7 @@ double refRiemannG(double c, double g) {
     return (2.0 / a) * std::atanh(c / a);
 }
 
-// --- I : DOMAINE DE L'ORACLE DE RIEMANN --------------------------------------
+// --- I : DOMAIN OF THE RIEMANN ORACLE --------------------------------------
 void testRiemannVacuumDomain() {
     const double g = 5.0 / 3.0;
 
@@ -1204,7 +1204,7 @@ void testRiemannVacuumDomain() {
     {
         const double p0 = 0.01;
         const double c = refSoundSpeed(1.0, p0, g);
-        const double vCrit = std::tanh(refRiemannG(c, g));   // seuil symetrique
+        const double vCrit = std::tanh(refRiemannG(c, g));   // symmetric threshold
         bool belowOk = true;
         double lastP = 1e300;
         for (double f : {0.5, 0.8, 0.95, 0.99}) {
@@ -1215,7 +1215,7 @@ void testRiemannVacuumDomain() {
             lastP = s.pStar;
         }
         reportBool("I2 below the threshold: solved, v*=0, p* decreasing towards 0", belowOk);
-        std::printf("       (v_crit symetrique = %.6f ; p* a 0.99*v_crit = %.3e)\n", vCrit, lastP);
+        std::printf("       (symmetric v_crit = %.6f; p* at 0.99*v_crit = %.3e)\n", vCrit, lastP);
     }
 
     // I3 - ADVERSARIAL: strongly diverging states -> EXPLICIT FAILURE.
@@ -1226,17 +1226,17 @@ void testRiemannVacuumDomain() {
     {
         struct Case { const char* label; RiemannState L, R; };
         const Case cases[] = {
-            {"double detente v=+-0.5, p=0.01", {1.0, 0.01, -0.5}, {1.0, 0.01, 0.5}},
-            {"double detente v=+-0.9, p=0.01", {1.0, 0.01, -0.9}, {1.0, 0.01, 0.9}},
-            {"ultra-relativiste v=+-0.999",    {1.0, 1.0,  -0.999}, {1.0, 1.0, 0.999}},
-            {"pression infime p=1e-6",         {1.0, 1e-6, -0.9}, {1.0, 1e-6, 0.9}},
-            {"asymetrique",                    {2.0, 0.02, -0.8}, {0.5, 0.005, 0.7}},
+            {"double rarefaction v=+-0.5, p=0.01", {1.0, 0.01, -0.5}, {1.0, 0.01, 0.5}},
+            {"double rarefaction v=+-0.9, p=0.01", {1.0, 0.01, -0.9}, {1.0, 0.01, 0.9}},
+            {"ultra-relativistic v=+-0.999",    {1.0, 1.0,  -0.999}, {1.0, 1.0, 0.999}},
+            {"minute pressure p=1e-6",         {1.0, 1e-6, -0.9}, {1.0, 1e-6, 0.9}},
+            {"asymmetric",                    {2.0, 0.02, -0.8}, {0.5, 0.005, 0.7}},
         };
         bool allRejected = true, allFlagged = true, allDetected = true;
         for (const Case& c : cases) {
             if (!riemannVacuumForms(c.L, c.R, g)) allDetected = false;
             const ExactRiemannSolution s = solveExactRiemannSRHD(c.L, c.R, g);
-            if (s.ok) { allRejected = false; std::printf("       (%s : ACCEPTE A TORT p*=%.3e)\n", c.label, s.pStar); }
+            if (s.ok) { allRejected = false; std::printf("       (%s : WRONGLY ACCEPTED p*=%.3e)\n", c.label, s.pStar); }
             if (s.failure != RiemannFailure::VacuumFormed) allFlagged = false;
         }
         reportBool("I3a vacuum formation detected by the criterion", allDetected);
@@ -1244,7 +1244,7 @@ void testRiemannVacuumDomain() {
         reportBool("I3c explicit cause = VacuumFormed", allFlagged);
     }
 
-    // I4 — Entrees invalides rejetees, sans NaN silencieux.
+    // I4 — Invalid inputs rejected, with no silent NaN.
     {
         bool ok = true;
         const RiemannState good{1.0, 1.0, 0.0};
@@ -1334,11 +1334,11 @@ void testRiemannMirrorSymmetry() {
 // INDEPENDENCE: c_s is computed here by G p0/(rho0 h0), NOT through
 // characteristicSpeeds() -- the oracle must not supply its own speed.
 void testAcousticConvergence() {
-    const double g = 4.0 / 3.0;          // gaz relativiste
+    const double g = 4.0 / 3.0;          // relativistic gas
     const double rho0 = 1.0, p0 = 1.0;
     const double h0 = refEnthalpy(rho0, p0, g);
     const double cs = std::sqrt(g * p0 / (rho0 * h0));
-    const double A  = 1e-6;              // amplitude : voir justification infra
+    const double A  = 1e-6;              // amplitude: see the justification below
 
     // The background must be clearly relativistic, otherwise we test very little.
     reportBool("K0 relativistic sound speed (c_s > 0.4 c)", cs > 0.4);
@@ -1398,7 +1398,7 @@ void testAcousticConvergence() {
     // larger. Without this control, a solution that does not move would pass.
     reportBool("K1 the wave has propagated (vs a motionless profile)",
                errStatic > 20.0 * errs[3]);
-    std::printf("       (L1 vs solution acoustique = %.3e ; vs profil immobile = %.3e)\n",
+    std::printf("       (L1 vs the acoustic solution = %.3e; vs a motionless profile = %.3e)\n",
                 errs[3], errStatic);
 
     double worstOrder = 1e30;
@@ -1440,19 +1440,19 @@ void testClampsNeverFire() {
 
 int main() {
     std::printf("=====================================================================\n");
-    std::printf("  S3 : solveur SRHD 1D en espace plat (Minkowski)\n");
+    std::printf("  S3 : 1D SRHD solver in flat space (Minkowski)\n");
     std::printf("=====================================================================\n");
 
     std::printf("\n  A -- physical fluxes (before any reconstruction)\n");
     testPhysicalFlux();
-    std::printf("\n  B -- vitesses caracteristiques relativistes\n");
+    std::printf("\n  B -- relativistic characteristic speeds\n");
     testCharacteristics();
     std::printf("\n  C -- HLLE Riemann solver in isolation\n");
     testHLLE();
     std::printf("\n  D -- discrete global conservation and the contract on U\n");
     testGlobalConservation();
     testConservationContract();
-    std::printf("\n  D8/D9/D10 -- chemins d'echec REELLEMENT forces\n");
+    std::printf("\n  D8/D9/D10 -- failure paths GENUINELY forced\n");
     testForcedRecoveryFailureAbort();
     testAbortRollbackAtStage2();
     testDiagnosticsAreTransactional();
@@ -1468,7 +1468,7 @@ int main() {
     testLorentzBoostInvariance();
     std::printf("\n  H -- serialisation HDF5\n");
     testHDF5();
-    std::printf("\n  I -- domaine de l'oracle de Riemann (vide)\n");
+    std::printf("\n  I -- domain of the Riemann oracle (vacuum)\n");
     testRiemannVacuumDomain();
     std::printf("\n  J -- symmetry of the oracle (signed mass flux)\n");
     testRiemannMirrorSymmetry();
@@ -1478,7 +1478,7 @@ int main() {
     testClampsNeverFire();
 
     std::printf("---------------------------------------------------------------------\n");
-    std::printf("  %d tests executes.\n", g_tests);
+    std::printf("  %d tests executed.\n", g_tests);
     if (g_failures == 0)
         std::printf("  S3 VALIDATED -- reference SRHD solver established.\n");
     else

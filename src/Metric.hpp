@@ -20,7 +20,7 @@ public:
     Kerr(double M = 1.0, double a = 0.0) : M_(M), a_(a) {}
 
     double mass() const { return M_; }
-    double spin() const { return a_; }              // a (longueur)
+    double spin() const { return a_; }              // a (length)
     double spinStar() const { return a_ / M_; }     // a/M ∈ [0,1)
 
     double delta(double r) const { return r * r - 2.0 * M_ * r + a_ * a_; }

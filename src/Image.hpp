@@ -7,9 +7,9 @@ namespace bhsim {
 
 // -----------------------------------------------------------------------------
 // Floating-point RGB image buffer (linear, HDR). Writing applies the
-// tone-mapping ACES filmic puis l'encodage gamma 2.2 (sRGB).
+// ACES filmic tone mapping, then the gamma 2.2 encoding (sRGB).
 //   - PPM (P6): standard graphics format, no dependency.
-//   - BMP (24 bits) : s'ouvre nativement sous Windows.
+//   - BMP (24-bit): opens natively on Windows.
 // -----------------------------------------------------------------------------
 class Image {
 public:

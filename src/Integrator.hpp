@@ -19,7 +19,7 @@ struct StepControl {
 // (bounded) and indicates through 'accept' whether the step is accepted.
 double proposeStepFactor(double errorNorm, bool& accept, const StepControl& ctl);
 
-// --- Runge-Kutta 4 classique (pas fixe) -------------------------------------
+// --- Classical Runge-Kutta 4 (fixed step) -------------------------------------
 template <typename Deriv>
 State rk4Step(const State& y, double h, Deriv&& f) {
     const State k1 = f(y);
@@ -29,7 +29,7 @@ State rk4Step(const State& y, double h, Deriv&& f) {
     return y + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
 }
 
-// --- Runge-Kutta-Fehlberg 4(5) (pas adaptatif) ------------------------------
+// --- Runge-Kutta-Fehlberg 4(5) (adaptive step) ------------------------------
 struct RKF45Result {
     State y;     // advanced solution (5th order, local extrapolation)
     State err;   // local error estimate (y5 - y4), per component

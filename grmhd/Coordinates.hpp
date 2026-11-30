@@ -44,7 +44,7 @@ public:
     // Numerical inversion θ -> x² (Newton; the function is monotonically
     // increasing for h ∈ (0,1], so convergence is guaranteed).
     double x2Of(double theta) const {
-        double x2 = theta / kPi;                 // bonne approximation initiale
+        double x2 = theta / kPi;                 // good initial guess
         for (int it = 0; it < 60; ++it) {
             const double f = thetaOf(x2) - theta;
             const double df = dthetadx2(x2);

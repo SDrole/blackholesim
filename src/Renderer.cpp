@@ -138,13 +138,13 @@ Vec3 spectralColor(double u) {
     // O/B/A/F/G/K/M cumulated - dominated by K and M.
     struct SC { double cum; Vec3 rgb; };
     static const SC table[] = {
-        { 0.0003, Vec3(0.62, 0.74, 1.00) },  // O — bleu
-        { 0.0100, Vec3(0.70, 0.80, 1.00) },  // B — bleu-blanc
-        { 0.0700, Vec3(0.86, 0.91, 1.00) },  // A — blanc
-        { 0.1700, Vec3(1.00, 0.98, 0.92) },  // F — blanc-jaune
-        { 0.2900, Vec3(1.00, 0.95, 0.80) },  // G — jaune (Soleil)
+        { 0.0003, Vec3(0.62, 0.74, 1.00) },  // O — blue
+        { 0.0100, Vec3(0.70, 0.80, 1.00) },  // B — blue-white
+        { 0.0700, Vec3(0.86, 0.91, 1.00) },  // A — white
+        { 0.1700, Vec3(1.00, 0.98, 0.92) },  // F — white-yellow
+        { 0.2900, Vec3(1.00, 0.95, 0.80) },  // G — yellow (the Sun)
         { 0.5000, Vec3(1.00, 0.84, 0.62) },  // K — orange
-        { 1.0000, Vec3(1.00, 0.70, 0.50) },  // M — rouge
+        { 1.0000, Vec3(1.00, 0.70, 0.50) },  // M — red
     };
     for (const SC& s : table) if (u < s.cum) return s.rgb;
     return table[6].rgb;
@@ -218,7 +218,7 @@ Renderer::Renderer(const Config& cfg)
                     for (int j = 0; j < h; ++j) {
                         f.read(reinterpret_cast<char*>(row.data()), rowSize);
                         if (!f) { skyTex_.clear(); skyW_ = skyH_ = 0; break; }
-                        const int jj = h - 1 - j;             // BMP : bas -> haut
+                        const int jj = h - 1 - j;             // BMP: bottom -> top
                         for (int i = 0; i < w; ++i) {
                             const double b = row[i*3+0] / 255.0;
                             const double g = row[i*3+1] / 255.0;
@@ -270,9 +270,9 @@ double Renderer::diskTexture(double r, double phi) const {
 
     double turb = fbm(nx, ny, nz, cfg_.diskNoiseOctaves,
                       cfg_.diskNoiseLacunarity, cfg_.diskNoiseGain);   // ~[-1,1]
-    turb = std::pow(std::fabs(turb), 0.7) * (turb < 0.0 ? -1.0 : 1.0); // contraste des filaments
+    turb = std::pow(std::fabs(turb), 0.7) * (turb < 0.0 ? -1.0 : 1.0); // contrast of the filaments
 
-    // Bras spiraux logarithmiques : r = r0 e^{(φ_co)/pitch}  ->  motif en
+    // Logarithmic spiral arms: r = r0 e^{(φ_co)/pitch}  ->  a pattern in
     // cos(m φ_co - (m/pitch) ln r).
     double arms = 0.0;
     if (cfg_.diskSpiralArms > 0) {
@@ -352,7 +352,7 @@ Vec3 Renderer::diskSource(double r, double Lz, double& gOut) const {
     const double Tem = cfg_.diskTempScaleK * std::pow(rel, 0.25);
 
     double g = bh_.diskRedshift(r, Lz, obsLapse_, obsOmega_);
-    g = std::clamp(g, 0.02, 8.0);                       // garde-fou (faisceau tangent)
+    g = std::clamp(g, 0.02, 8.0);                       // guard (tangent beam)
     gOut = g;
 
     return planckColor(g * Tem) * (kDiskGain * cfg_.diskExposure);
@@ -440,9 +440,9 @@ Renderer::Sample Renderer::traceRay(const Photon& photon) const {
     double maxDrift = 0.0;
     bool hitDisk = false, fellIn = false, escaped = false;
 
-    // Accumulateurs du transfert radiatif (front-to-back).
+    // Radiative transfer accumulators (front-to-back).
     Vec3 Iacc(0.0, 0.0, 0.0);
-    double trans = 1.0;                                 // transmittance restante exp(-τ)
+    double trans = 1.0;                                 // remaining transmittance exp(-τ)
     double gRecord = 0.0, bestWeight = 0.0;
 
     for (int step = 0; step < cfg_.maxSteps; ++step) {
@@ -483,9 +483,9 @@ Renderer::Sample Renderer::traceRay(const Photon& photon) const {
                 const double ds = (p1 - p0).norm();
 
                 double g = 0.0;
-                const Vec3 S = diskSource(rm, c.Lz, g);   // fonction source j/χ
+                const Vec3 S = diskSource(rm, c.Lz, g);   // source function j/χ
 
-                // Transfert radiatif : I += trans·S·(1-e^{-dτ}) ; trans·= e^{-dτ}.
+                // Radiative transfer: I += trans·S·(1-e^{-dτ}); trans ·= e^{-dτ}.
                 const double dtau = kAbs * dens * ds;
                 const double wgt  = trans * (1.0 - std::exp(-dtau));
                 Iacc += S * wgt;

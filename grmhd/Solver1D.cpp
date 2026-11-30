@@ -10,7 +10,7 @@ namespace grmhd {
 
 namespace {
 
-// --- Limiteurs de pente ------------------------------------------------------
+// --- Slope limiters ------------------------------------------------------
 double minmod(double a, double b) {
     if (a * b <= 0.0) return 0.0;
     return (std::fabs(a) < std::fabs(b)) ? a : b;
@@ -32,7 +32,7 @@ void Solver1D::applyBoundaryPrimitives() {
             prim_[g]              = prim_[n + g];
             prim_[NG + n + g]     = prim_[NG + g];
         }
-    } else {  // Outflow : gradient nul
+    } else {  // Outflow: zero gradient
         for (int g = 0; g < NG; ++g) {
             prim_[g]          = prim_[NG];
             prim_[NG + n + g] = prim_[NG + n - 1];

@@ -85,7 +85,7 @@ class Record:
             self.checks.append((check[1].strip(), check[2].strip()))
         # The original output remains available for tables without named columns.
         prefix = line.split("=", 1)[0].strip().split()
-        context = " ".join(prefix[:-1]) or "Sortie"
+        context = " ".join(prefix[:-1]) or "Output"
         for metric, raw in FIELDS.findall(line):
             for i, part in enumerate(raw.split(",")):
                 name = metric if "," not in raw else f"{metric} [{i+1}]"

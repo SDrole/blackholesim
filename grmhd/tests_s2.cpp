@@ -77,7 +77,7 @@ struct RegimeStats {
     // property of the conservative formulation, to be documented.
     long long algoFailures = 0;
     long long conditioningLimited = 0;
-    long long byReason[8] = {0,0,0,0,0,0,0,0};   // ventilation par RecoveryFailure
+    long long byReason[8] = {0,0,0,0,0,0,0,0};   // breakdown by RecoveryFailure
 };
 
 void runRoundTrip(RegimeStats& st, const IdealGasEOS& eos,
@@ -463,7 +463,7 @@ void testLongDoubleReference() {
 }
 
 // =============================================================================
-//  BLOC C — limites physiques connues
+//  BLOCK C — known physical limits
 // =============================================================================
 
 // C1 - Newtonian limit: for v << 1 and u << ρ,

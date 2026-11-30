@@ -102,7 +102,7 @@ class Observatory:
         label(head,"CPU LOCAL   /   CUDA OFF",9,"#8ce2cb",DARK,True).pack(side="right")
 
         tools=tk.Frame(root,bg=PANEL,padx=17,pady=10); tools.pack(fill="x")
-        label(tools,"Essai",10,bold=True).pack(side="left",padx=(0,8))
+        label(tools,"Trial",10,bold=True).pack(side="left",padx=(0,8))
         self.preset=ttk.Combobox(tools,values=list(self.programs),state="readonly",width=37)
         default=next((k for k,v in self.programs.items() if v==["grmhd_s7_loop_smoke"]),ALL)
         self.preset.set(default);self.preset.pack(side="left")
@@ -386,7 +386,7 @@ class Observatory:
 
     def export(self):
         path=filedialog.asksaveasfilename(defaultextension=".log",initialfile="blackholesim-campagne.log",
-                                          filetypes=[("Journal","*.log"),("Texte","*.txt")])
+                                          filetypes=[("Log","*.log"),("Text","*.txt")])
         if not path:return
         try:
             with open(path,"w",encoding="utf-8") as out:
@@ -415,7 +415,7 @@ def main():
         if args.run:
             chosen=ALL if args.run=="all" else next((name for name,keys in app.programs.items()
                                                     if keys==[args.run]),None)
-            if not chosen: raise ValueError(f"Essai inconnu : {args.run}")
+            if not chosen: raise ValueError(f"Unknown trial: {args.run}")
             app.preset.set(chosen)
             root.after(200,app.launch)
     except (OSError,ValueError,subprocess.SubprocessError) as exc:

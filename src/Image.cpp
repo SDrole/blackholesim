@@ -68,7 +68,7 @@ void gaussianBlur(std::vector<double>& data, int w, int h, double sigma) {
 
     std::vector<double> tmp(data.size());
 
-    // Passe horizontale : data -> tmp
+    // Horizontal pass: data -> tmp
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic)
 #endif
@@ -85,7 +85,7 @@ void gaussianBlur(std::vector<double>& data, int w, int h, double sigma) {
             tmp[oidx + 0] = r; tmp[oidx + 1] = g; tmp[oidx + 2] = b;
         }
     }
-    // Passe verticale : tmp -> data
+    // Vertical pass: tmp -> data
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic)
 #endif
@@ -173,29 +173,29 @@ bool Image::writeBMP(const std::string& path) const {
     const uint32_t dataSize = static_cast<uint32_t>(rowSize) * height_;
     const uint32_t fileSize = 54 + dataSize;
 
-    // BITMAPFILEHEADER (14 octets)
+    // BITMAPFILEHEADER (14 bytes)
     os.put('B'); os.put('M');
     putLE32(os, fileSize);
     putLE32(os, 0);
     putLE32(os, 54);                                     // data offset
-    // BITMAPINFOHEADER (40 octets)
+    // BITMAPINFOHEADER (40 bytes)
     putLE32(os, 40);
     putLE32(os, static_cast<uint32_t>(width_));
-    putLE32(os, static_cast<uint32_t>(height_));         // positif = lignes bas->haut
+    putLE32(os, static_cast<uint32_t>(height_));         // positive = rows bottom-up
     putLE16(os, 1);                                      // plans
-    putLE16(os, 24);                                     // bits par pixel
-    putLE32(os, 0);                                      // compression : aucune
+    putLE16(os, 24);                                     // bits per pixel
+    putLE32(os, 0);                                      // compression: none
     putLE32(os, dataSize);
     putLE32(os, 2835); putLE32(os, 2835);               // ~72 DPI
     putLE32(os, 0); putLE32(os, 0);
 
     const int pad = rowSize - width_ * 3;
     const char zero[3] = { 0, 0, 0 };
-    for (int j = height_ - 1; j >= 0; --j) {            // BMP : de bas en haut
+    for (int j = height_ - 1; j >= 0; --j) {            // BMP: bottom to top
         for (int i = 0; i < width_; ++i) {
             uint8_t r, g, b;
             resolve(i, j, r, g, b);
-            const char px[3] = { char(b), char(g), char(r) };   // ordre BGR
+            const char px[3] = { char(b), char(g), char(r) };   // BGR order
             os.write(px, 3);
         }
         if (pad) os.write(zero, pad);

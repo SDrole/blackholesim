@@ -323,7 +323,7 @@ bool conservedToPrimitive(const ConservedState& U, const IdealGasEOS& eos,
     P.rho = t.rho;
     P.u   = t.u;
     const double Z = E + p;
-    // v^i = S^i/Z, puis ũ^i = W v^i.
+    // v^i = S^i/Z, then ũ^i = W v^i.
     for (int i = 0; i < 3; ++i) P.utilde[i] = t.W * U.S[i] / Z;
 
     status.converged = true;

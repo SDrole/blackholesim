@@ -296,9 +296,9 @@ void testAxisProximity() {
 
 struct GeoIC {
     double a;          // spin
-    double r0, th0;    // position initiale
-    double pr, pth;    // composantes contravariantes p^r, p^θ
-    double pphi;       // p^φ (en KS)
+    double r0, th0;    // initial position
+    double pr, pth;    // contravariant components p^r, p^θ
+    double pphi;       // p^φ (in KS)
     const char* label;
 };
 

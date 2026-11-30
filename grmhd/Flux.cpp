@@ -19,7 +19,7 @@ FluidVars makeFluidVars(const PrimitiveState& P, const IdealGasEOS& eos) {
 
 void physicalFlux(const FluidVars& f, const ConservedState& U, int dir, double F[5]) {
     const double vd = f.v[dir];
-    F[0] = U.D * vd;                                    // masse
+    F[0] = U.D * vd;                                    // mass
     for (int i = 0; i < 3; ++i)
         F[1 + i] = U.S[i] * vd + ((i == dir) ? f.p : 0.0);   // momentum (+ p on the diagonal)
     F[4] = (U.tau + f.p) * vd;                          // energy (see the derivation in the header)

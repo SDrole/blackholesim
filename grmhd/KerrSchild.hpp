@@ -17,7 +17,7 @@ namespace grmhd {
 //
 // Σ = r² + a²cos²θ ,  Δ = r² - 2Mr + a²
 //
-// Composantes covariantes non nulles :
+// Non-zero covariant components:
 //   g_tt = -(1 - 2Mr/Σ)          g_tr = 2Mr/Σ
 //   g_tφ = -2Mar sin²θ/Σ         g_rr = 1 + 2Mr/Σ
 //   g_rφ = -a sin²θ (1 + 2Mr/Σ)  g_θθ = Σ
@@ -78,7 +78,7 @@ public:
     // ADMITTED (r+ = r- = M); |a| > M is a naked singularity, so REJECTED.
     bool parametersValid() const;
 
-    // Rayons des horizons : r± = M ± √(M² - a²).
+    // Horizon radii: r± = M ± √(M² - a²).
     // Returns false outside the domain, rather than silently returning the
     // extremal case for a naked singularity. The form to prefer.
     bool horizons(double& rPlus, double& rMinus) const;

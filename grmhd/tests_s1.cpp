@@ -186,7 +186,7 @@ void testHorizonRegularity() {
                     else
                         worstKS = std::max(worstKS, std::fabs(m.g[i][j]));
         }
-        // Contraste Boyer-Lindquist : g_rr = Sigma/Delta a r = r+ (Delta -> 0)
+        // Boyer-Lindquist contrast: g_rr = Sigma/Delta at r = r+ (Delta -> 0)
         const double ct = std::cos(1.0);
         const double Sigma = rp * rp + a * a * ct * ct;
         const double Delta = rp * rp - 2.0 * rp + a * a;
@@ -194,14 +194,14 @@ void testHorizonRegularity() {
     }
     // We test that KS stays bounded (values O(10), not O(1e30)).
     report("T6 KS regular at the horizon (finite components)", worstKS < 1e6 ? 0.0 : 1.0, 1e-15);
-    std::printf("       (contraste : en Boyer-Lindquist, g_rr ~ %.2e a r+)\n", blDivergence);
+    std::printf("       (for contrast: in Boyer-Lindquist, g_rr ~ %.2e at r+)\n", blDivergence);
 }
 
 // --- T7 : MKS coordinates ----------------------------------------------------
 void testCoordinates() {
     ModifiedKerrSchild c(0.3);
 
-    // Aller-retour r <-> x1 et theta <-> x2.
+    // Round trip r <-> x1 and theta <-> x2.
     double worstR = 0.0, worstT = 0.0;
     for (double r : {1.05, 2.0, 10.0, 100.0, 1000.0}) {
         const double back = c.rOf(c.x1Of(r));
@@ -314,7 +314,7 @@ void testGeodesicConservation() {
         for (int i = 0; i < 4; ++i) pScale = std::max(pScale, std::fabs(p[i]));
         const double nullScale = std::max(pScale * pScale, 1e-30);
 
-        // RK4 sur (x, p).
+        // RK4 on (x, p).
         // A christoffel() failure must INTERRUPT the integration: integrating
         // with Gamma = 0 would give a flat-space straight line, hence perfectly
         // conserved invariants -- a test that would pass for the wrong reason.
@@ -401,7 +401,7 @@ void testGrid() {
 }
 
 // =============================================================================
-// DURCISSEMENT PRE-S4
+// PRE-S4 HARDENING
 // =============================================================================
 
 void reportBool(const char* name, bool ok, const char* detail = "") {
@@ -429,14 +429,14 @@ void testChristoffelFailureContract() {
     reportBool("H1a valid KS point -> success", okValid);
     reportBool("H1b Gamma non-trivial at a valid point", maxG > 1e-6);
 
-    // (b) Entrees volontairement singulieres/invalides.
-    // r=0, theta=pi/2 : Sigma = r^2 + a^2 cos^2(theta) = 0 -> singularite
+    // (b) Deliberately singular or invalid inputs.
+    // r=0, theta=pi/2: Sigma = r^2 + a^2 cos^2(theta) = 0 -> singularity
     // singularity, the metric is not invertible.
     struct Bad { const char* label; double r, th; };
     const Bad bad[] = {
-        {"singularite annulaire (r=0, th=pi/2)", 0.0, kPi / 2.0},
+        {"ring singularity (r=0, th=pi/2)", 0.0, kPi / 2.0},
         {"r not finite (NaN)",  std::numeric_limits<double>::quiet_NaN(), 1.0},
-        {"r infini",          std::numeric_limits<double>::infinity(),  1.0},
+        {"r infinite",          std::numeric_limits<double>::infinity(),  1.0},
     };
     bool allDetected = true, allZeroed = true;
     for (const Bad& b : bad) {
@@ -476,14 +476,14 @@ void testChristoffelFailureContract() {
 void testKerrParameterDomain() {
     std::printf("\n  H2 -- domain of the Kerr parameters\n");
 
-    // Cas ADMIS.
+    // ADMITTED cases.
     struct Good { const char* label; double M, a; };
     const Good good[] = {
         {"Schwarzschild a=0",   1.0, 0.0},
-        {"sous-extremal a=0.9", 1.0, 0.9},
+        {"sub-extremal a=0.9", 1.0, 0.9},
         {"EXTREMAL a=M",        1.0, 1.0},
         {"EXTREMAL a=-M",       1.0, -1.0},
-        {"masse != 1",          3.0, 2.4},
+        {"mass != 1",          3.0, 2.4},
     };
     bool allGood = true, extremalOk = true;
     for (const Good& g : good) {
@@ -509,11 +509,11 @@ void testKerrParameterDomain() {
     }
     reportBool("H2b extremal case |a|=M supported, r+ = r- = M", extremalOk);
 
-    // Cas REJETES.
+    // REJECTED cases.
     struct Bad { const char* label; double M, a; };
     const Bad bad[] = {
-        {"singularite nue a>M",  1.0,  1.5},
-        {"singularite nue a<-M", 1.0, -1.5},
+        {"naked singularity a>M",  1.0,  1.5},
+        {"naked singularity a<-M", 1.0, -1.5},
         {"M = 0",                0.0,  0.0},
         {"M < 0",               -1.0,  0.0},
         {"M not finite",           std::numeric_limits<double>::quiet_NaN(), 0.0},
@@ -524,7 +524,7 @@ void testKerrParameterDomain() {
         double rp = 0.0, rm = 0.0;
         if (ks.parametersValid() || ks.horizons(rp, rm)) {
             allRejected = false;
-            std::printf("       (%s : ACCEPTE A TORT)\n", b.label);
+            std::printf("       (%s : WRONGLY ACCEPTED)\n", b.label);
         }
         // The convenience forms must return NaN, not a plausible value.
         if (!std::isnan(ks.horizonOuter()) || !std::isnan(ks.horizonInner()))

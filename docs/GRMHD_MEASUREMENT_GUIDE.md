@@ -96,7 +96,7 @@ CTest time:  s. Test passed.
   [OK  ] T4 symmetry Gamma^l_{mu nu} = Gamma^l_{nu mu}   err = 0.000e+00  (tol 1.0e-14)
   [OK  ] T5 stationary + axisymmetric (d_t g = d_phi g = 0)  err = 0.000e+00  (tol 1.0e-16)
   [OK  ] T6 KS regular at the horizon (finite components)  err = 0.000e+00  (tol 1.0e-15)
-       (contraste : en Boyer-Lindquist, g_rr ~ 4.00e+300 a r+)
+       (for contrast: in Boyer-Lindquist, g_rr ~ 4.00e+300 at r+)
   [OK  ] T8a conservation of p_t (Killing d_t) along the geodesics  err = 2.983e-13  (tol 1.0e-08)
   [OK  ] T8b conservation of p_phi (Killing d_phi)       err = 2.844e-11  (tol 1.0e-08)
   [OK  ] T8c null character g_munu p^mu p^nu = 0 preserved  err = 5.596e-13  (tol 1.0e-08)
@@ -111,9 +111,9 @@ CTest time:  s. Test passed.
   H1 -- failure contract of christoffel()
   [OK  ] H1a valid KS point -> success                  
   [OK  ] H1b Gamma non-trivial at a valid point         
-       (singularite annulaire (r=0, th=pi/2) : FAILURE reported)
+       (ring singularity (r=0, th=pi/2) : FAILURE reported)
        (r not finite (NaN) : FAILURE reported)
-       (r infini : FAILURE reported)
+       (r infinite : FAILURE reported)
   [OK  ] H1c no invalid input returns finite noise      
   [OK  ] H1d Gamma reset to zero when the failure is reported 
   [OK  ] H1e the failure path is REALLY reachable       
@@ -326,7 +326,7 @@ CTest time:  s. Test passed.
 
 ~~~text
 =====================================================================
-  S3 : solveur SRHD 1D en espace plat (Minkowski)
+  S3 : 1D SRHD solver in flat space (Minkowski)
 =====================================================================
 
   A -- physical fluxes (before any reconstruction)
@@ -335,19 +335,19 @@ CTest time:  s. Test passed.
   [OK  ] A3 transverse: F_{S_y} = S_y v^x (no off-diagonal p)  err = 0.000e+00  (tol 1.0e-15)
   [OK  ] A4 identity F_tau: (tau+p)v == S^x - D v^x            err = 7.243e-16  (tol 1.0e-13)
        Newtonian limit of the momentum flux:
-         v = 1e-03     F_Sx = 6.76668343e-05  newtonien = 6.76666667e-05  ecart/v^2 = 2.478
-         v = 1e-02     F_Sx = 1.66693336e-04  newtonien = 1.66666667e-04  ecart/v^2 = 1.600
-         v = 1e-01     F_Sx = 1.01693603e-02  newtonien = 1.00666667e-02  ecart/v^2 = 1.020
+         v = 1e-03     F_Sx = 6.76668343e-05  newtonian = 6.76666667e-05  discrepancy/v^2 = 2.478
+         v = 1e-02     F_Sx = 1.66693336e-04  newtonian = 1.66666667e-04  discrepancy/v^2 = 1.600
+         v = 1e-01     F_Sx = 1.01693603e-02  newtonian = 1.00666667e-02  discrepancy/v^2 = 1.020
   [OK  ] A5 Newtonian limit: discrepancy of order v^2 (bounded ratio)  err = 2.478e+00  (tol 5.0e+01)
 
-  B -- vitesses caracteristiques relativistes
+  B -- relativistic characteristic speeds
   [OK  ] B1 v->0: lambda_pm = +/- c_s                          err = 0.000e+00  (tol 1.0e-14)
   [OK  ] B2 c_s->0: pure advection (lambda = v)                err = 1.110e-16  (tol 1.0e-15)
   [OK  ] B3 no transverse == relativistic addition (algebraic oracle)  err = 3.331e-16  (tol 1.0e-13)
        causality verified on 1815 states (with transverse velocity)
   [OK  ] B4 |lambda| < 1 everywhere (causality)                
-       contre-exemple (vx=0.9, vt=0.3, c_s=0.5752) :
-         naif v+c_s = 1.4752  (SUPERLUMINAL!)   |  correct lambda+ = 0.9613
+       counter-example (vx=0.9, vt=0.3, c_s=0.5752):
+         naive v+c_s = 1.4752  (SUPERLUMINAL!)   |  correct lambda+ = 0.9613
 
   C -- HLLE Riemann solver in isolation
   [OK  ] C1 consistency: F_HLLE(U,U) == F_phys(U)              err = 2.617e-16  (tol 1.0e-15)
@@ -356,7 +356,7 @@ CTest time:  s. Test passed.
   [OK  ] C4 finite flux in extreme relativistic regimes        
 
   D -- discrete global conservation and the contract on U
-       domaine periodique, 76 pas : dSum(D)=2.198e-16 dSum(Sx)=2.961e-15 dSum(tau)=8.544e-16
+       periodic domain, 76 steps: dSum(D)=2.198e-16 dSum(Sx)=2.961e-15 dSum(tau)=8.544e-16
        floors: rho=0 u=0 | coldAtMachinePrec=0 | recoveryFail=0
   [OK  ] D1 conservation of sum(D) (periodic)                  err = 2.198e-16  (tol 1.0e-12)
   [OK  ] D2 conservation of sum(tau) (periodic)                err = 8.544e-16  (tol 1.0e-12)
@@ -369,7 +369,7 @@ CTest time:  s. Test passed.
   [OK  ] D7b a zero-duration step leaves U bitwise identical   
   [OK  ] D7c no recovery failure (Abort policy active)         
 
-  D8/D9/D10 -- chemins d'echec REELLEMENT forces
+  D8/D9/D10 -- failure paths GENUINELY forced
   [OK  ] D8a a healthy step succeeds before injection          
   [OK  ] D8b the step is reported as failed                    
   [OK  ] D8c the time has NOT advanced                         
@@ -377,14 +377,14 @@ CTest time:  s. Test passed.
   [OK  ] D8e the failure is tallied (rejected telemetry)       
   [OK  ] D8e2 'accepted' counters restored by the rollback     
   [OK  ] D8f no non-conservative resynchronisation under Abort  
-       Abort : failure='E <= |S| (inadmissible conserved state)' cellule=9 etage=1 | t inchange=0.0062500000000000003
+       Abort: failure='E <= |S| (inadmissible conserved state)' cell=9 stage=1 | t unchanged=0.0062500000000000003
   [OK  ] D8g advanceTo stops immediately and does not advance the time  
   [OK  ] D8h0 control: a healthy step does modify the state    
   [OK  ] D8h1 the failure is indeed detected at STAGE 2        
   [OK  ] D8h2 the time has not advanced                        
   [OK  ] D8h3 U restored identically (bitwise)                 
   [OK  ] D8h4 P restored identically (bitwise)                 
-       Rollback etage 2 : max|dU|=0.000e+00  max|dP|=0.000e+00  t inchange=0.0062500000000000003
+       Rollback stage 2: max|dU|=0.000e+00  max|dP|=0.000e+00  t unchanged=0.0062500000000000003
   [OK  ] D11a control: the injection does produce floors at stage 1  
   [OK  ] D11b failure correctly reported at stage 2            
   [OK  ] D11c the time has not advanced                        
@@ -407,8 +407,8 @@ CTest time:  s. Test passed.
   [OK  ] D10e the reinitialised solver advances normally       
 
   E -- convergence on a SMOOTH solution
-       advection d'une perturbation lisse (v=0.20, t=0.50, amp=1e-03) :
-         nx     L1           L2           Linf         ordre L1
+       advection of a smooth perturbation (v=0.20, t=0.50, amp=1e-03):
+         nx     L1           L2           Linf         L1 order
          50     1.4917e-06   2.2745e-06   7.9709e-06      -  0.00
          100    3.6946e-07   6.4104e-07   2.5714e-06   2.01
          200    8.5536e-08   1.7760e-07   8.9268e-07   2.11
@@ -432,36 +432,36 @@ CTest time:  s. Test passed.
          2000     1.5543e-15       2.57
          4000     5.5511e-15       -1.84
          8000     1.6653e-15       1.74
-       -> v (forme close) = 0.7139902662905926
+       -> v (closed form) = 0.7139902662905926
   [OK  ] F0b the quadrature converges to the closed form (order >= 3)  
           max order observed: 3.99 - the CLOSED form is therefore the
           exact limit of the integration; it is the one the solver uses,
           with no residual quadrature error.
-       -> p* = 1.447685806366694e+00   v* = 7.139902528724025e-01   (residu 0.00e+00, 54 iterations)
-  [OK  ] F0c the velocity guard of the oracle never triggered  0 declenchement
+       -> p* = 1.447685806366694e+00   v* = 7.139902528724025e-01   (residual 0.00e+00, 54 iterations)
+  [OK  ] F0c the velocity guard of the oracle never triggered  0 triggers
        shock tubes, comparison with the EXACT oracle:
-         MM1 choc modere        nx=800  t=0.35 CFL=0.40 | L1: rho 1.823e-02  p 7.218e-03  v 1.616e-03
-           p*=1.447686e+00 v*=7.139903e-01 | pas=649 | floors=0 coldFlag=0 recFail=0
-           reconFallbacks=0  Uresyncs=0  solverOk=oui
-           -> L1(rho) decreasing with the resolution: OUI
+         MM1 moderate shock     nx=800  t=0.35 CFL=0.40 | L1: rho 1.823e-02  p 7.218e-03  v 1.616e-03
+           p*=1.447686e+00 v*=7.139903e-01 | steps=649 | floors=0 coldFlag=0 recFail=0
+           reconFallbacks=0  Uresyncs=0  solverOk=yes
+           -> L1(rho) decreasing with the resolution: YES
          MM2 strong blast       nx=800  t=0.35 CFL=0.40 | L1: rho 7.792e-02  p 6.008e-01  v 6.480e-03
-           p*=1.859708e+01 v*=9.604096e-01 | pas=698 | floors=0 coldFlag=0 recFail=0
-           reconFallbacks=0  Uresyncs=0  solverOk=oui
-           -> L1(rho) decreasing with the resolution: OUI
+           p*=1.859708e+01 v*=9.604096e-01 | steps=698 | floors=0 coldFlag=0 recFail=0
+           reconFallbacks=0  Uresyncs=0  solverOk=yes
+           -> L1(rho) decreasing with the resolution: YES
          MM3 with initial v     nx=800  t=0.30 CFL=0.40 | L1: rho 9.380e-03  p 6.159e-03  v 6.339e-04
-           p*=6.259321e+00 v*=-1.976005e-01 | pas=485 | floors=0 coldFlag=0 recFail=0
-           reconFallbacks=0  Uresyncs=0  solverOk=oui
-           -> L1(rho) decreasing with the resolution: OUI
+           p*=6.259321e+00 v*=-1.976005e-01 | steps=485 | floors=0 coldFlag=0 recFail=0
+           reconFallbacks=0  Uresyncs=0  solverOk=yes
+           -> L1(rho) decreasing with the resolution: YES
   [OK  ] F1 shock tubes: finite and decreasing errors          
   [OK  ] F2 no recovery failure on the tubes                   
   [OK  ] F2b every solver finishes without abandoning          
        -> total over all tubes/resolutions: floors=0  reconFallbacks=0  Uresyncs=0
-         PCM (1er ordre)        nx=400  t=0.35 CFL=0.40 | L1: rho 1.797e-01  p 1.450e-01  v 1.977e-02
-           p*=1.447686e+00 v*=7.139903e-01 | pas=324 | floors=0 coldFlag=0 recFail=0
-           reconFallbacks=0  Uresyncs=0  solverOk=oui
-         PLM/MC (2e ordre)      nx=400  t=0.35 CFL=0.40 | L1: rho 3.252e-02  p 1.435e-02  v 3.243e-03
-           p*=1.447686e+00 v*=7.139903e-01 | pas=325 | floors=0 coldFlag=0 recFail=0
-           reconFallbacks=0  Uresyncs=0  solverOk=oui
+         PCM (1st order)        nx=400  t=0.35 CFL=0.40 | L1: rho 1.797e-01  p 1.450e-01  v 1.977e-02
+           p*=1.447686e+00 v*=7.139903e-01 | steps=324 | floors=0 coldFlag=0 recFail=0
+           reconFallbacks=0  Uresyncs=0  solverOk=yes
+         PLM/MC (2nd order)     nx=400  t=0.35 CFL=0.40 | L1: rho 3.252e-02  p 1.435e-02  v 3.243e-03
+           p*=1.447686e+00 v*=7.139903e-01 | steps=325 | floors=0 coldFlag=0 recFail=0
+           reconFallbacks=0  Uresyncs=0  solverOk=yes
   [OK  ] F3 1st order mode available and stable                
   [OK  ] F4 PLM more accurate than PCM (L1 rho)                
        -> L1(rho) : PCM 1.7965e-01  vs  PLM 3.2523e-02  (gain x5.52)
@@ -476,8 +476,8 @@ CTest time:  s. Test passed.
   [OK  ] G1 rho invariant under a boost (scalar)               err = 2.842e-15  (tol 1.0e-12)
   [OK  ] G2 u invariant under a boost (scalar)                 err = 6.923e-15  (tol 1.0e-10)
   [OK  ] G3 normalisation u^mu u_mu = -1                       err = 1.110e-16  (tol 1.0e-13)
-         boost du probleme (vb=0.40) : p* invariant a 0.00e+00,
-           v* suit l'addition relativiste a 1.11e-16
+         boost of the problem (vb=0.40): p* invariant to 0.00e+00,
+           v* follows the relativistic addition to 1.11e-16
   [OK  ] G4a p* invariant under a boost of the problem         err = 0.000e+00  (tol 1.0e-09)
   [OK  ] G4b v* follows the relativistic addition              err = 1.110e-16  (tol 1.0e-09)
 
@@ -491,16 +491,16 @@ CTest time:  s. Test passed.
   [OK  ] H7 provenance attributes preserved                    
        -> bhsim_stage='S3-SRHD-flat'  metric='minkowski-cartesian-1d'
           absent_fields='B1,B2,B3 (no magnetic field before S5); a,lapse,shift,FMKS grid (flat space, no curved metric)'
-       -> NOMS/CONVENTIONS preparant iharm (prims/RHO, UU, U1..U3),
+       -> NAMES/CONVENTIONS preparing for iharm (prims/RHO, UU, U1..U3),
           which is NOT a complete iharm snapshot compatibility:
           B1..B3, the FMKS metric/grid and the spin are missing, and the
           geometry is 1D Cartesian. These gaps are declared in the file
           itself, not only in the documentation.
 
-  I -- domaine de l'oracle de Riemann (vide)
+  I -- domain of the Riemann oracle (vacuum)
   [OK  ] I1 vacuum criterion -> Newtonian limit of Toro        err = 8.333e-07  (tol 1.0e-06)
   [OK  ] I2 below the threshold: solved, v*=0, p* decreasing towards 0  
-       (v_crit symetrique = 0.367649 ; p* a 0.99*v_crit = 1.581e-12)
+       (symmetric v_crit = 0.367649; p* at 0.99*v_crit = 1.581e-12)
   [OK  ] I3a vacuum formation detected by the criterion        
   [OK  ] I3b the oracle refuses to solve (ok=false)            
   [OK  ] I3c explicit cause = VacuumFormed                     
@@ -515,7 +515,7 @@ CTest time:  s. Test passed.
   K -- convergence on an ACOUSTIC MODE
   [OK  ] K0 relativistic sound speed (c_s > 0.4 c)             
   [OK  ] K1 the wave has propagated (vs a motionless profile)  
-       (L1 vs solution acoustique = 1.068e-10 ; vs profil immobile = 7.484e-07)
+       (L1 vs the acoustic solution = 1.068e-10; vs a motionless profile = 7.484e-07)
        N= 32 ->  64 : L1 = 6.7562e-09 -> 1.7994e-09   ordre = 1.909
        N= 64 -> 128 : L1 = 1.7994e-09 -> 4.4232e-10   ordre = 2.024
        N=128 -> 256 : L1 = 4.4232e-10 -> 1.0677e-10   ordre = 2.051
@@ -529,7 +529,7 @@ CTest time:  s. Test passed.
        rarefaction clamp of the oracle: 0
   [OK  ] L2 no velocity clamp in the rarefaction oracle        
 ---------------------------------------------------------------------
-  91 tests executes.
+  91 tests executed.
   S3 VALIDATED -- reference SRHD solver established.
 =====================================================================
 ~~~

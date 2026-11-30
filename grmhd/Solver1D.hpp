@@ -56,7 +56,7 @@ struct FloorCounters {
     // Number of times U had to be resynchronised from P (hence where the
     // scheme ceased to be strictly conservative on that cell).
     long long conservativeResyncs = 0;
-    double minRhoBeforeFloor = 1e300;   // extrema AVANT correction
+    double minRhoBeforeFloor = 1e300;   // extrema BEFORE correction
     double minUBeforeFloor   = 1e300;
 
     void reset() { *this = FloorCounters{}; }
@@ -119,7 +119,7 @@ struct StepResult {
     int  failedStage = -1;      // 1 or 2 (SSPRK2 stage), -1 if none
 };
 
-// --- Configuration d'une simulation 1D ---------------------------------------
+// --- Configuration of a 1D simulation ---------------------------------------
 struct Solver1DConfig {
     int    nx      = 200;
     double xmin    = 0.0;
@@ -141,7 +141,7 @@ class Solver1D {
 public:
     explicit Solver1D(const Solver1DConfig& cfg);
 
-    static constexpr int NG = 2;   // 2 ghosts suffisent pour PLM
+    static constexpr int NG = 2;   // 2 ghosts are enough for PLM
 
     int    nx()   const { return cfg_.nx; }
     int    total() const { return cfg_.nx + 2 * NG; }
@@ -271,7 +271,7 @@ private:
     RejectedAttemptTelemetry rejected_;
     bool ok_ = true;
 
-    // Injection de faute (tests uniquement) — cf. injectRecoveryFaultForTest.
+    // Fault injection (tests only) — cf. injectRecoveryFaultForTest.
     int faultStage_ = 0;
     int faultCell_  = -1;
     int curStage_   = 0;   // SSPRK2 stage currently executing

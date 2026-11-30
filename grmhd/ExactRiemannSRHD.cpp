@@ -122,7 +122,7 @@ double rarefactionVelocity(const RiemannState& pre, double pPost, double g, int 
 
 }  // namespace
 
-// --- Branche CHOC ------------------------------------------------------------
+// --- SHOCK branch ------------------------------------------------------------
 ShockResult shockBranch(const RiemannState& pre, double pPost, double g, int sign) {
     ShockResult out;
     if (pPost <= pre.p) return out;

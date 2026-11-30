@@ -106,13 +106,13 @@ class Worker:
                 folder.mkdir(exist_ok=True)
                 self.log_path=folder/f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns()}.log"
                 self.log=self.log_path.open("x",encoding="utf-8",buffering=1)
-                self.send("notice",value="Journal local : "+str(self.log_path))
+                self.send("notice",value="Local log: "+str(self.log_path))
             except OSError as exc:
                 self.send("notice",value="Log on disk unavailable: "+str(exc))
             if direct:
                 command = self.tests["grmhd_s7_loop_smoke"]
                 if not command:
-                    raise FileNotFoundError("Compilez la cible grmhd_s7_loop.")
+                    raise FileNotFoundError("Build the grmhd_s7_loop target.")
                 cmd = [command[0], *EXTRA[key]]
             else:
                 selection = "|".join(re.escape(k) for k in self.keys)

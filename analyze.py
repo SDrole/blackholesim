@@ -14,15 +14,15 @@ H = len(hit); W = len(hit[0])
 
 c = Counter(v for row in hit for v in row)
 print("Resolution        : %dx%d (%d pixels)" % (W, H, W * H))
-print("Fond (0)          :", c.get(0, 0))
-print("Disque (1)        :", c.get(1, 0))
-print("Horizon/ombre (2) :", c.get(2, 0))
+print("Background (0)    :", c.get(0, 0))
+print("Disc (1)          :", c.get(1, 0))
+print("Horizon/shadow (2):", c.get(2, 0))
 
 xs = [i for j in range(H) for i in range(W) if hit[j][i] == 2]
 ys = [j for j in range(H) for i in range(W) if hit[j][i] == 2]
 if xs:
     cx, cy = sum(xs)/len(xs), sum(ys)/len(ys)
-    print("Centroide ombre   : x=%.1f (centre %.1f, decal=%.1f px)  y=%.1f"
+    print("Shadow centroid   : x=%.1f (centre %.1f, offset=%.1f px)  y=%.1f"
           % (cx, W/2, cx - W/2, cy))
 
 gl, gr = [], []
@@ -34,12 +34,12 @@ for j in range(H):
 def stats(a):
     return (min(a), sum(a)/len(a), max(a)) if a else (0.0, 0.0, 0.0)
 
-print("g disque gauche   : min=%.3f moy=%.3f max=%.3f (n=%d)" % (stats(gl) + (len(gl),)))
-print("g disque droite   : min=%.3f moy=%.3f max=%.3f (n=%d)" % (stats(gr) + (len(gr),)))
+print("g disc left       : min=%.3f mean=%.3f max=%.3f (n=%d)" % (stats(gl) + (len(gl),)))
+print("g disc right      : min=%.3f mean=%.3f max=%.3f (n=%d)" % (stats(gr) + (len(gr),)))
 
 flat = [v for row in car for v in row]
 cmax = max(flat); cmean = sum(flat)/len(flat)
 over = sum(1 for v in flat if v > 1e-6)
-print("Carter drive K    : max=%.3e  moy=%.3e  pixels>1e-6: %d / %d"
+print("Carter drift K    : max=%.3e  mean=%.3e  pixels>1e-6: %d / %d"
       % (cmax, cmean, over, len(flat)))
-print("-> Carter K conservee (<1e-6):", "OUI" if cmax < 1e-6 else "NON (%d pixels)" % over)
+print("-> Carter K conserved (<1e-6):", "YES" if cmax < 1e-6 else "NO (%d pixels)" % over)
