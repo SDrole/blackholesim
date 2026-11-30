@@ -1129,6 +1129,145 @@ all, is recorded as a gap and is **not** repaired by this run. And none of this
 concerns the non-linear phase, which stays forbidden in 2D by Cowling's
 theorem.
 
+### Run 4 — result, read by the rule declared above
+
+The rule of the section above was committed at `fc7f9fe` before this grid was
+launched, and nothing in it was touched afterwards. The grid actually computed
+is the declared one: `grid=136x530 domain=[10,44] wedge=0.7
+dtheta=0.00264151 lambda=3.6 k=1.74533 seed=3e-06 t_end=300`, 72,080 cells,
+cells per wavelength of 97.5 / 80.3 / 68.2 as band means against the
+97.5 / 80.2 / 68.2 announced. It took **4,396 s on ten threads**, 73 min
+against the roughly 86 min estimated; the (nt/424)² scaling, optimistic by a
+third downwards in nt, is pessimistic by 15 % upwards. The estimate was
+declared as an estimate and is not read as a result.
+
+| | nt=318 | nt=424 | **nt=530** |
+|---|---:|---:|---:|
+| cells | 43,248 | 57,664 | **72,080** |
+| cells per λ, band mean, inner / middle / outer | 58.5 / 48.2 / 40.9 | 78.0 / 64.2 / 54.6 | **97.5 / 80.3 / 68.2** |
+| inner r=[13,15] median | 1.0481 | 1.0530 | **1.0558** |
+| middle r=[16,18] median | 0.9543 | 0.9729 | **0.98156** |
+| outer r=[19,21] median | 0.8818 | 0.9339 | **0.9591** |
+| max log residual, inner | 0.0597 | 0.0653 | **0.0647** |
+| max log residual, middle | 0.0890 | 0.0794 | **0.0750** |
+| max log residual, outer | 0.1637 | 0.1470 | **0.1406** |
+| rings fitted / required | 8/8, 8/8, 8/8 | 8/8, 8/8, 8/8 | **8/8, 8/8, 8/8** |
+| relative ∇·B | 6.83e-13 | 4.85e-13 | **6.33e-13** |
+| core floors / repairs | 0 / 0 | 0 / 0 | **0 / 0** |
+| ρ, W, σ ceilings | 0, 0, 0 | 0, 0, 0 | **0, 0, 0** |
+| `added_E/M0` | 8.79e-7 | 6.89e-7 | **5.86e-7** |
+| `boundary_E/M0` | 4.24e-3 | 4.27e-3 | **4.29e-3** |
+| seconds | 2,003 | 3,289 | **4,397** |
+| `--measure` verdict | pass | pass | **pass** |
+
+**Point 1, guards. Every guard holds, so the grid is admissible.** Maximum
+logarithmic residual 0.0647 / 0.0750 / 0.1406 against 0.25; `missing` = 0 in
+the three bands, 8 rings fitted out of 8 required in each; relative ∇·B of
+6.33e-13 against 1e-12, that being the maximum over the whole run and not only
+its final value; zero floors, zero repairs and zero ρ, W or σ ceiling in the
+core, at every one of the 24 checkpoints as well as in the closing audit. All
+24 fitted rings give a positive s/Ω, between 0.867 and 0.937, and `dBdv`
+carries the correct sign on every one of them, from -1.044 in the inner band
+to -0.542 in the outer.
+
+**Point 2a, the declared gate, moved to the finest grid as the rule requires.**
+The finest grid is now nt=530 and the gate is read there: `middle_error` =
+**0.0184** against a tolerance of 0.15. It was not re-anchored to nt=424 to
+keep the 0.0271 already in hand; that 0.0271 stays recorded as the nt=424
+value, and 0.0184 is the number this measurement reports.
+
+**Point 2b, monotonicity. Met.** The middle medians read 0.954274, 0.972932
+then **0.981564**: the last exceeds 0.972932 as required and stays well under
+the 1.027068 that would have signalled an overshoot. The deviation from 1
+decreases at each refinement, 0.0457 then 0.0271 then 0.0184.
+
+**Point 2c, the pre-declared window. Hit.** The window written down before the
+measurement was **m(530) ∈ [0.97958, 0.98413]**, 0.0046 wide, algebraically
+equivalent to the declared p ∈ [1, 3]. The measurement gives **0.981564**,
+inside it. The three-point fit on the three admissible grids returns an
+observed order **p = 2.002** and an extrapolated limit **A = 0.9969**, that is
+|A - 1| = 0.0031 against the declared 0.15. The row of the declared table for
+an assumed second order predicted 0.981568 and the measurement gives 0.981564,
+**an agreement of 4e-6**, so the scheme is second order on this problem to the
+precision this chain can resolve.
+
+That agreement does **not** promote the fit. Three points for three parameters
+still leaves zero degrees of freedom and no residual to examine, and
+`315a3fb` subordinated the fit to points 1 to 3. `fc7f9fe` fixed in advance
+that this subordination would not be revised **in either direction**, so a
+spectacular confirmation counts no more than a poor one would have: it
+confirms, it does not measure. Testing the order itself still requires a
+fourth admissible grid.
+
+**Point 2d, the outer band. Met.** Its residual continues to fall, 0.1637 then
+0.1470 then **0.1406**, and its median continues to rise, 0.8818 then 0.9339
+then 0.9591. Nothing of the reflected-wave signature returns at higher
+resolution.
+
+**Point 2e, the inner band's residual, read in the direction fixed in
+advance.** The declared alternative was: above 0.0653, a monotone degradation;
+below, the single rise at nt=424 was scatter. The measurement gives
+**0.0647**, below. **The literal failure of point 2 recorded on the inner band
+at nt=424 is therefore closed as scatter**, by a reading fixed before the
+number was known, and the inner residual is flat across the three admissible
+grids, 0.0597, 0.0653, 0.0647.
+
+**Point 2f, the inner band's deviation, likewise.** It reads 0.0480, 0.0530
+then **0.0558**: it kept growing. By the reading declared in advance, the
+inner band is **not resolution-converged on this domain**, the 5.3 % quoted at
+nt=424 is not a limit value, and **no extrapolated limit for that band is
+quoted here** — the rule withholds it, and it is withheld. This is a recorded
+diagnostic and not a declared failure, point 4 requiring a decreasing
+deviation of the middle band only.
+
+#### Verdict
+
+Point 5 of `fc7f9fe` stated the one favourable outcome in advance: guards of
+point 1 holding at nt=530, plus 2a, plus 2b. **All three are met**, and 2c and
+2d are met as well while 2e resolved in the favourable direction. Therefore,
+by the rule committed before the measurement:
+
+**Convergence is established on three admissible grids on the domain [10, 44],
+and S7 criterion A is declared valid on that domain.**
+
+The chain that gets there is worth stating plainly, because each link was
+fixed before the link was tested. The outer band's failure was diagnosed as a
+boundary artefact by Run 1 and the diagnosis was confirmed, not assumed: at
+strictly equal mesh the outer median went from 0.2748 to 0.8818 at nt=318 when
+the boundary moved from r=26 to r=44, and the counter-test still fails, the
+nt=424 reference on [10, 26] giving an outer residual of 0.4166 and
+`verdict=fail`. The coarsest declared grid was then excluded by the residual
+guard rather than being read, and the guard was not relaxed to recover it.
+The replacement grid was declared with every outcome written down, including
+the five ways it could have been inadmissible, and it came back admissible on
+all of them.
+
+**What this verdict does not cover.**
+
+* **The inner band is not resolution-converged**, by its own declared reading
+  at point 2f: its deviation grows at every refinement, 0.0480, 0.0530,
+  0.0558. Criterion A is declared on the pre-declared band, r = 16 to 18, and
+  the inner band's agreement is a recorded diagnostic that is still drifting.
+  The same pattern appears on [10, 26], 0.0376, 0.0525, 0.0594, so it is not a
+  property of this domain.
+* **The observed order is confirmed, not measured.** p = 2.002 rests on three
+  points and three parameters. A fourth admissible grid would be needed to
+  test it, and none is declared here.
+* `boundary_E/M0` now has four values, 4.18e-3, 4.24e-3, 4.27e-3 and 4.29e-3,
+  varying by 2.5 % across a factor two and a half in dθ. It is therefore not a
+  discretisation artefact, and it still has **no pre-declared threshold**, so
+  it stays a recorded diagnostic read neither as a pass nor as a failure.
+  `added_E/M0` keeps falling with refinement, 1.15e-6, 8.79e-7, 6.89e-7,
+  5.86e-7.
+* **The monotone drift inside the outer band is not addressed**, as announced.
+  At nt=530 it runs from 0.9872 at r=19.125 to 0.9356 at r=20.875.
+* **No guard on the spread of the ratios inside a band exists**, the gap that
+  let the bimodal outer band of nt=212 produce a median at all. Run 4 does not
+  repair it, as declared.
+* **None of this concerns the non-linear phase**, which stays forbidden in 2D
+  by Cowling's theorem. Criterion A is a linear-growth measurement and is
+  declared valid as such and no further.
+
 ### Remaining limits of this measurement
 
 * The middle band is not converged at 64.2 cells per vertical wavelength:
