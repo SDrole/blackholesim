@@ -711,9 +711,13 @@ density by 21.8 %.
 The median Q_θ reaches 1.68 on the finest grid. The MRI rate measured in
 a local periodic column reaches 0.74925 Ω against 0.75 Ω analytically.
 
-**Criterion A measured on the torus, four grids as of 28 November 2026: the
-pre-declared threshold is met at nt=424, but the target still returns `fail` on the
-outer band.** The β~100 loop undergoes its own field, hence its wavelength, hence its
+**S7 criterion A is declared valid on the domain r ∈ [10, 44], on 30 November
+2026, on three admissible grids, nt=318, 424 and 530.** It was first measured on
+r ∈ [10, 26], where the pre-declared rate threshold was met at nt=424 while the
+target still returned `fail` on the outer band's residual guard. That failure
+was diagnosed as the outer radial boundary, and the diagnosis was confirmed by
+moving the boundary to r = 44. The [10, 26] grid is kept as the counter-test
+that must fail, and it still fails. The β~100 loop undergoes its own field, hence its wavelength, hence its
 cost. `grmhd_s7_mri_torus` chooses both: a vertical field in a radial band
 built from a potential, normalised so that K/Ω = k v_A/Ω is constant over the
 band, and a seed equal to the exact eigenvector of the local channel mode. This
@@ -747,7 +751,7 @@ also pre-declared guard: the maximum logarithmic residual of each band must
 stay under 0.25, and the outer band gives 0.4166. S7 is not declared
 validated, and the obstacle has changed in nature.
 
-The inner band gives a 5.9 % deviation from the local dispersion relation
+Still on [10, 26], the inner band gives a 5.9 % deviation from the local dispersion relation
 evaluated on the rotation law of the torus, residuals 0.033 to 0.082. It is no longer
 announced as converged: it is still drifting by +0.7 % at the last
 refinement. The middle one is 10.8 % **below** the prediction when the inner one is
@@ -764,6 +768,36 @@ on the same inner radial boundary, placed outside the horizon at r = 10: `--time
 regime, with 266,660 floors in the core against zero at 300 M. The default
 setup holds 300 M and degrades between 300 and 460 M; any longer
 measurement requires `--rin 1.2`, with nr=172 so as not to degrade dr in the process.
+That second variable turned out not to be the one: on [10, 44] the outer band
+recovers at the **same** elapsed time in Ω⁻¹, so what was missing was not growth
+time but an outer boundary far enough away.
+
+**The same measurement on r ∈ [10, 44], dr unchanged at 0.25 so nr=136.** Only
+the outer boundary moves. At strictly equal mesh the outer band goes from
+0.2748 to 0.8818 at nt=318, and its maximum logarithmic residual now falls at
+every refinement instead of rising.
+
+| Band | 58.5 / 48.2 / 40.9 cells per λ | 78.0 / 64.2 / 54.6 | 97.5 / 80.3 / 68.2 |
+|---|---:|---:|---:|
+| r = 13 to 15 | 1.0481 | 1.0530 | **1.0558** |
+| r = 16 to 18 | 0.9543 | 0.9729 | **0.98156** |
+| r = 19 to 21 | 0.8818 | 0.9339 | **0.9591** |
+
+Median ratio s_measured/s_predicted, grids 136x318, 136x424 and 136x530, 300 M
+of evolution. The declared gate, the deviation of the middle band from 1 at the
+finest grid, reads **0.0184 against 0.15**, and every guard holds at nt=530:
+residuals 0.0647 / 0.0750 / 0.1406 against 0.25, `missing` = 0 in the three
+bands, relative ∇·B of 6.33e-13 against 1e-12, zero floors, zero repairs and
+zero ceilings in the core. The declared grid nt=212 was **excluded** by the
+residual guard, 0.2697, and the guard was not relaxed to recover it; the
+sequence was extended upwards to nt=530 instead, declared with its full reading
+rule before it was launched. The three-point fit returns an observed order
+p = 2.002 and a limit A = 0.9969, inside a window 0.0046 wide written down in
+advance — a confirmation and not a measurement, three points fixing three
+parameters. **The inner band is not resolution-converged**: its deviation grows
+at every refinement, 0.0480, 0.0530, 0.0558, and the same pattern appears on
+both domains. Criterion A is declared on the pre-declared band r = 16 to 18 and
+no further.
 
 Counter-tests: beyond the cutoff √(2q)Ω, at K/Ω = 2.4, the maximum gain is
 **exactly 1.000** in all three bands; with a zero field, 1.005; and dividing the
@@ -773,8 +807,9 @@ the energy, zero floors in the core, zero density floors and zero Lorentz
 or magnetisation ceilings. The `density` counter of `MHDLimits.cpp` is a
 floor at 1e-9, not a ceiling.
 
-Still open: the middle band beyond 64 cells per wavelength,
-the outer band beyond 3 Ω⁻¹ and the residual guard it makes fail,
+Still open: the inner band's resolution drift and the disturbance launched
+from inside r ≤ 12, the monotone drift inside the outer band, the absence of any
+guard on the spread of the ratios inside a band,
 the full relativistic dispersion relation in the comoving frame, the
 diagnostics at the horizon and the Porth series, the HDF5 export of curved
 states, and 3D without which sustained turbulence is forbidden by

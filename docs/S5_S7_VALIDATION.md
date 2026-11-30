@@ -1296,6 +1296,233 @@ all of them.
   by Cowling's theorem. Criterion A is a linear-growth measurement and is
   declared valid as such and no further.
 
+### Why the inner band does not converge — diagnosis and ordered plan
+
+The inner band r = [13,15] is the one quantity criterion A leaves drifting. Its
+deviation from the prediction **grows** at every refinement, 0.0480 at nt=318,
+0.0530 at nt=424, 0.0558 at nt=530, and the same pattern appears on [10, 26],
+0.0376, 0.0525, 0.0594. This section diagnoses it from the measurements
+already in hand, excludes what can be excluded with numbers, and fixes the
+reading rule of each diagnostic run **before** any of them is launched. No run
+is launched by this section.
+
+#### What the existing data already shows
+
+The excess over the prediction is not a property of the band: it is a decaying
+function of radius, anchored where the seeded field reaches full strength.
+`radialBand(r) = smoothstep(r, 10, 12) * (1 - smoothstep(r, 24, 26))`, so the
+field ramps from zero at r=10 to full strength at **r=12**, and `bandLo`=12 and
+`bandHi`=24 are fixed defaults that are **not exposed on the command line**.
+
+| r | r - 12 | ratio at nt=530 | excess |
+|---:|---:|---:|---:|
+| 13.125 | 1.125 | 1.0757 | **+7.57 %** |
+| 13.375 | 1.375 | 1.0747 | +7.47 % |
+| 13.625 | 1.625 | 1.0585 | +5.85 % |
+| 13.875 | 1.875 | 1.0705 | +7.05 % |
+| 14.125 | 2.125 | 1.0531 | +5.31 % |
+| 14.375 | 2.375 | 1.0487 | +4.87 % |
+| 14.625 | 2.625 | 1.0355 | +3.55 % |
+| 14.875 | 2.875 | 1.0217 | +2.17 % |
+| *15.125 to 15.875* | | *built but never fitted* | |
+| 16.125 | 4.125 | 0.9811 | **-1.89 %** |
+| 16.875 | 4.875 | 0.9793 | -2.07 % |
+
+Four facts follow, and they point the same way.
+
+1. **The excess decays with distance from r=12** and crosses zero between
+   r=15 and r=16, which falls in the four rings that are built but never
+   fitted. Beyond it the middle band sits on a small negative plateau. **A
+   systematic error budget predicts no sign change.**
+2. **The excess grows as dθ is refined, at a fixed ring.** At r=13.125 it
+   reads +6.25 %, +6.77 %, +7.42 % then +7.57 % at nt=212, 318, 424 and 530.
+   That is precisely the signature this document established for the outer
+   band on [10, 26]: a mesh resolving a disturbance ever better instead of
+   damping it numerically. A physical systematic would be
+   resolution-independent.
+3. **Both domains share the suspect region.** [10, 26] and [10, 44] have the
+   same inner boundary at r=10 **and** the same envelope ramp [10, 12], which
+   is why the inner band behaves identically on both while the outer band was
+   cured by moving a boundary the two domains did **not** share.
+4. **The outer analogue is benign at 12.5 cells.** The ramp-down at [24, 26]
+   sits 12.5 cells from the outer band's edge at r=20.875 and the outer band
+   converges; the ramp-up at [10, 12] sits **4.5 cells** from the inner band's
+   edge at r=13.125. The asymmetry is in the setup, not in the physics.
+
+#### What is excluded, with numbers
+
+* **Non-linearity is excluded.** At the end of the declared fit window, gain
+  e^3.0, the perturbation reaches **0.57 %** of v_A in the inner band, against
+  0.82 % in the middle and 1.10 % in the outer: the inner band is the *least*
+  non-linear of the three inside the window. Its total gain of 257 is reached
+  only after the window closes, at 63 % of the run.
+* **Under-resolution of the band itself is excluded.** The inner band has the
+  **most** cells per wavelength of the three, 97.5 against 80.3 and 68.2, and
+  it is the only one that does not converge.
+* **The reference's error budget is excluded, and this is new with Run 4.**
+  The middle band converges to 0.9969, so the local Newtonian WKB reference is
+  good to **0.3 %** there, where v_φ² = 4.8 % and 1/kH = 0.068. In the inner
+  band those two are 6.4 % and 0.091, larger by a factor 1.33 each. For the
+  same reference to be wrong by 6.5 % in the inner band and 0.3 % in the
+  middle, its error would have to scale as the **10.8th power** of those
+  quantities. No credible budget behaves that way, so neither the Newtonian
+  dynamics nor the WKB locality of the reference can be the cause. Before Run 4
+  this argument was unavailable, the middle band's own 10.8 % deficit being
+  indistinguishable from a reference error.
+* **Eigenstructure mismatch is excluded, and the figure that suggested
+  otherwise was a convention error.** This was the one open inconsistency of
+  this section and it is now closed, by re-measurement rather than by argument.
+  Recomputing the [10, 26] grid at nt=424 on 30 November 2026 reproduces its
+  committed numbers exactly, the 0.2 to 1.9 % of the middle band included, so
+  no figure was mistyped. The comparison divided by s_predicted instead of the
+  measured s, which folds the rate error into the eigenstructure test and, in
+  that band, cancelled against it. Against -k b_z/s_measured the deviation on
+  [10, 44] at nt=530 is **6.3 to 10.7 %** in the inner band, 10.7 to 14.3 % in
+  the middle and 18.0 to 18.9 % in the outer; on [10, 26] at nt=424 it is
+  **5.9 to 12.4 %** inner and 7.5 to 13.9 % middle. **The inner band is the
+  best of the three on both domains**, so the eigenstructure does not single it
+  out and cannot be the cause of its excess. Both quoted ranges were correct
+  measurements of the same quantity on two domains; the quantity was the wrong
+  one.
+
+#### Leading cause, and the three candidates inside r <= 12
+
+The excess is a disturbance launched from inside r <= 12 and resolved better as
+dθ is refined. Three candidates live there, and no measurement in hand
+separates them:
+
+* **(a) the envelope ramp [10, 12]**, 8 cells wide at dr=0.25, whose radial
+  gradient in b_z and whose seed amplitude taper both sit 4.5 cells from the
+  band edge;
+* **(b) the inner radial boundary at r=10**, 12.5 cells from the band edge,
+  against the 5 cells that destroyed the outer band on [10, 26];
+* **(c) radial under-resolution of (a) and (b) at dr=0.25**, never refined:
+  every grid of this whole study refined dθ alone. The document already records
+  that nr=40 instead of 64 moved the inner band to 1.1142, so radial
+  resolution demonstrably moves this band by several per cent.
+
+#### Ordered plan, each run's reading rule fixed here before measurement
+
+The guards of point 1 of `315a3fb` apply unchanged at every grid below, the
+residual guard stays at 0.25, and **criterion A's declared band r = [16,18],
+its gate of 0.15 and its verdict are not touched by any of these runs.** Every
+run below changes exactly one thing and every one of them *adds* information;
+none weakens the physics.
+
+**D1 — instrument the four unfitted rings. One change, output only.** Fit and
+print the rings in the gaps r in (15,16) and (18,19) as **diagnostic rings that
+never enter a group median or a gate**. They are already built; only the fit
+and the printing are added, after the group loop and over rings that belong to
+no group, so no median, no residual guard and no gate can see them.
+
+*Grids.* **nt=530 and nt=318**, nr=136, domain [10, 44], every other parameter
+at the Run 1 values. Both are grids already measured and already admissible,
+which makes each run its own regression test: every `fit` line, every group
+median and every residual **must reproduce** the committed values of `6218c2d`
+and `2a579dc` to the digits printed there. Any difference is a bug in the
+change and the shape is then not read at all. About 73 min and 33 min.
+
+*Reading rule, fixed here before measurement.* The guards of point 1 must hold
+at each grid or that grid is not read. The excess over the prediction at the
+two rings that bracket the gap is **+2.17 % at r=14.875 and -1.89 % at
+r=16.125 at nt=530**, and **+0.52 % and -4.48 % at nt=318**; those are measured
+values already in hand, and the prediction concerns only the four rings between
+them, r = 15.125, 15.375, 15.625 and 15.875.
+
+* **At nt=530**: the four interpolate monotonically from +2.17 % to -1.89 %,
+  within the +-1 % ring-to-ring scatter already visible inside the inner band,
+  and the sign change falls between r = 15.2 and r = 15.8. Straight-line
+  interpolation of the two bracketing values puts it at r = 15.54.
+* **At nt=318**: the four interpolate monotonically from +0.52 % to -4.48 %,
+  same +-1 % scatter, and the sign change falls at **r = 15.0 +- 0.25**, that
+  is at or just below the first gap ring, so at nt=318 all four may legitimately
+  be negative. Straight-line interpolation puts it at r = 15.01.
+
+**The two windows are different because the measured brackets are different,
+and they are written down here before the gap rings are fitted.** That the
+crossing moves outward from r = 15.0 to r = 15.5 as dθ is refined is itself
+part of the signature of a disturbance being resolved rather than damped, and
+D1 tests whether the four rings in between follow it.
+
+If both grids interpolate as declared, the excess is **one smooth radial
+profile anchored at r <= 12** and D2 to D4 proceed. If either grid shows a
+jump, a second sign change, or scatter beyond +-2 %, the single-profile
+hypothesis is **wrong**, this plan stops, and it is rewritten before anything
+else is run. If a gap ring produces no fit at all, the shape is **incomplete**
+at that radius: it is recorded as such and is read neither as a confirmation
+nor as a refutation.
+
+**D2 — refine dr. One change.** nt=318 held, nr from 136 to 272, so dr from
+0.25 to 0.125 on [10, 44]. The ramp goes from 8 to 16 cells, the band-to-
+boundary separation from 12.5 to 25 cells, and dr/r halves. The mesh stays
+dθ-limited for the time step, r dθ = 0.044 at r=10 against dr = 0.125, so the
+step count is unchanged and the cost is about **2 x 2,003 s, near 67 min**.
+*Reading rule.* Primary quantity: the inner-band median, 1.0481 at
+nt=318/nr=136. The threshold is fixed here at **0.01**, which is above the
+scatter of a median over 8 rings and is 18 % of the 0.0558 excess to be
+explained. If the inner median moves by more than 0.01 towards 1, **radial
+discretisation is a material contributor** and the convergence study of the
+inner band must be redone in both mesh directions. If it moves by less than
+0.01, **dr=0.25 is exonerated** at this radius and candidate (c) is removed.
+The middle median is reported in both cases: its gate has 0.1316 of margin so
+no plausible shift threatens it, but if it moves by more than 0.01 the
+convergence study of criterion A itself must be repeated in two directions,
+and that is stated here so it cannot be waved away later.
+
+**D3 — move the inner radial boundary. One change.** r_in from 10 to 8 at
+constant dr=0.25, constant nt=318 and constant `bandLo`=12, so the ramp stays
+at [10, 12] in the same physical place while the boundary moves 8 cells away
+from it. nr = 144. Cost: cells x 1.06 and steps x 1.25 since the step follows
+r_min dθ, about **2,650 s, near 44 min**.
+*Declared risk and its consequence.* The torus core begins at r = 7.7, so a
+boundary at r=8 sits just inside the core instead of in the surface. **If any
+floor, repair or ceiling appears in the core, the grid is inadmissible by
+guard 1 and this test is void** — it is not reinterpreted, and the retry moves
+the boundary to r=9, still inside the surface.
+*Reading rule.* Same 0.01 threshold on the inner-band median. Above it, the
+boundary at r=10 contaminates the inner band, the exact mirror of Run 1, and
+the cure is a domain change. Below it, **the boundary is exonerated** and
+candidate (a) is the only one of the three left.
+
+**D4 — move the envelope ramp. One change.** `bandLo` from 12 to 11, so the
+ramp becomes [9, 11], run with the boundary already at r=8 from D3 so the ramp
+stays entirely inside the domain and the field still vanishes at the boundary.
+The band edge at r=13.125 then sits 8.5 cells from the ramp end instead of 4.5.
+This needs `bandLo` and `bandHi` exposed as options, a change that only **adds
+a knob**: the defaults stay 12 and 24, so every run already recorded in this
+document stays reproducible unchanged.
+*D4 cannot be run before D3, and that was found only when the knob was built.*
+The envelope ramps up over [bandLo-2, bandLo], so `bandLo` = 11 puts the foot
+of the ramp at r = 9, **outside a domain that starts at r = 10**. The field
+would then be clipped by the inner boundary instead of vanishing there, which
+is a different perturbation and not a ramp moved further from the band. The
+option therefore refuses it: the binary now checks that
+[bandLo-2, bandHi+2] fits inside [rIn, rOut] and throws otherwise, so the
+dependency is enforced by the code and not only by this paragraph. **D4 is
+admissible only on a domain whose inner boundary is at r <= 9, which is D3's
+grid**, and running it on D3's grid is also what keeps D4 a one-change test.
+*Reading rule.* Declared: if the excess at r=13.125 falls by at least a third,
+from +7.57 % to below +5.0 %, **the ramp is the source** and the setup must
+place the measured band further from it. If it moves by less than the +-1 %
+ring scatter, the ramp is exonerated as well. **Declared in advance**: moving
+`bandLo` changes the equilibrium, so this run is **not** a grid of criterion
+A's convergence study and its middle median is **not** comparable with the
+0.9543 / 0.9729 / 0.98156 sequence. It is a diagnostic and nothing else.
+
+**If all three candidates are exonerated.** Then the excess is not an artefact
+of the setup and the reference is wrong in the inner band after all, against
+the 10.8th-power argument above. The response is then to **improve the
+reference, not to weaken the measurement**: solve the dispersion relation with
+the relativistic terms in the comoving frame, and treat the radial structure
+non-locally instead of ring by ring. Narrowing the band, loosening the
+tolerance or shortening the run are **not** options and are refused here in
+advance.
+
+**What this plan does not address.** The monotone drift inside the outer band,
+0.9872 to 0.9356 at nt=530, is a separate open point. The absence of a guard on
+the spread of ratios inside a band stays a recorded gap. And none of this
+concerns the non-linear phase, forbidden in 2D by Cowling's theorem.
+
 ### Remaining limits of this measurement
 
 * The middle band is not converged at 64.2 cells per vertical wavelength:
