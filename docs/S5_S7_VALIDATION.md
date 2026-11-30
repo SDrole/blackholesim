@@ -2423,3 +2423,383 @@ three further grids, which is a cost to weigh and not a step to take silently.
 
 Estimated cost: D2's 4,353 s scaled by 1.059 in cells and about 1.09 in steps,
 near **5,000 s, about 1 h 25**, with the usual wall-clock spread.
+
+### D4 — result, read by the rule declared above
+
+The rule was in the git history at `fd744c5` before this grid was launched, and
+nothing in it was touched afterwards. The grid computed is the declared one,
+`grid=144x318 domain=[8,44]` with dr=0.25, nt=318 and `bandHi`=24 all held and
+`bandLo` moved from 12 to 11, so the envelope reaches full strength over [9, 11]
+and the inner edge of the band sits 8.5 cells from the end of the ramp instead
+of 4.5. 2,036.23 s at ten OpenMP threads, `verdict=pass`.
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 8 --rout 44 --nr 144 --time 300 --tolerance 0.15 --bandlo 11 --verbose
+```
+
+#### The guards, checked before the crest was looked at
+
+| guard | bound | measured |
+|---|---|---|
+| per-cell normalised ∇·B, peak over the run | < 1.0e-11 | **8.5553e-12** |
+| mass residual | < 1e-10 | -1.52259e-14 |
+| energy residual | < 1e-10 | 2.01841e-16 |
+| core floors / repairs | 0 / 0 | **0 / 0** at all 24 checkpoints |
+| ρ, W, σ ceilings | all 0 | 0, 0, 0 |
+| rings fitted per band | 8 of 8 | 8, 8, 8, `missing`=0 |
+| worst log residual, inner band | < 0.25 | 0.0551664 |
+| worst log residual, middle band | < 0.25 | 0.102554 |
+| worst log residual, outer band | < 0.25 | 0.20503 |
+
+**Every guard holds, so the grid is admissible and the crest is read.** The core
+holds 8,842 cells, the same count as D3, and is untouched throughout. One remark
+is owed before the reading and is taken up again at the end: the per-cell
+divergence uses **85.6 % of its bound**, more than D2's 73 % did at half this dr.
+
+#### The declared reading
+
+The crest was defined as a measurement over the fitted rings with r < 16, the
+eight band rings and the four diagnostic rings of the gap r in (15,16). Those
+twelve excesses are
+
+| r | 13.125 | 13.375 | 13.625 | **13.875** | 14.125 | 14.375 | 14.625 | 14.875 | 15.125 | 15.375 | 15.625 | 15.875 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| excess | +3.015 | +3.202 | +4.296 | **+4.808** | +4.523 | +4.146 | +3.121 | +2.535 | +1.172 | -0.083 | -0.877 | -1.861 |
+
+so **E_max = +4.808 % and r_max = 13.875**, against the baseline of **+4.24 % at
+r = 14.375** on D3's grid. The three declared branches evaluate as follows, and
+the two conditions of each branch split apart:
+
+* **Branch A, the ramp is the source.** `r_max <= 13.875` is **met**, exactly at
+  the boundary: the crest moved inwards by 0.50, two ring spacings, which is the
+  declared half of the ramp's displacement. `E_max < +2.8 %` is **not met**: the
+  height did not fall by a third, it **rose** by 0.57 points. A fails.
+* **Branch B, the ramp is exonerated.** `E_max` in [+3.24, +5.24] % is **met**,
+  +4.808 % lying inside the +-1 % scatter of +4.24 %. `r_max` in
+  [14.125, 14.625] is **not met**: the crest left that window. B fails.
+* **Branch C.** Everything else, and the outcome is precisely one of the three
+  sub-cases named in advance: **the radius moves but the height does not.**
+
+**Verdict, by the rule committed at `fd744c5`: branch C. The ramp is coupled to
+the crest without being its sole anchor. No causal attribution is made.
+Candidate (a) is neither implicated as a material contributor nor exonerated,
+and the next run is declared only after this reading.** Declaring C before the
+measurement is what makes this readable at all: A's radius test and B's height
+test both passed, on the same grid, and an undeclared rule would have allowed
+either conclusion to be quoted.
+
+#### The whole structure translates inwards, at about half the ramp's step
+
+The crest is not the only feature that moved, and the amount is consistent
+across three independent markers. Ring by ring against D3, whose grid this is:
+
+| r | 13.125 | 13.375 | 13.625 | 13.875 | 14.125 | 14.375 | 14.875 | 15.375 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| D3, `bandLo`=12 | 0.9759 | 0.9926 | 1.0070 | 1.0210 | 1.0354 | 1.0424 | 1.0406 | 1.0256 |
+| D4, `bandLo`=11 | **1.03015** | **1.03202** | **1.04296** | **1.04808** | **1.04523** | **1.04146** | **1.02535** | **0.999174** |
+| shift | +0.0543 | +0.0394 | +0.0360 | +0.0271 | +0.0098 | -0.0009 | -0.0153 | -0.0264 |
+
+The shift is large and positive at the inner edge, crosses zero near r = 14.35,
+and is negative beyond it. That is a profile moved inwards, not a profile damped.
+
+| marker | D3, ramp at [10,12] | D4, ramp at [9,11] | displacement |
+|---|---:|---:|---:|
+| crest radius | 14.375 | 13.875 | **-0.50** |
+| outer zero crossing | 15.95 | 15.36 | **-0.59** |
+| inner zero crossing | 13.50 | below 13.125 | at most -0.38, out of the band |
+| crest height | +4.24 % | +4.81 % | **+0.57 points** |
+
+The ramp moved inwards by 1.00 and the structure followed by 0.50 to 0.59,
+roughly half, while growing. **This is an observation and not a declared
+reading**, and it must not later be quoted as a prediction met.
+
+Two facts cut against the picture that motivated branch A. The inner edge of the
+band is now 8.5 cells from the end of the ramp instead of 4.5, and its excess
+**rose** from -2.41 % to +3.015 %; a disturbance decaying with distance from the
+ramp cannot do that. And the one candidate explanation available for the growth
+was declared in advance with the run: `bandLo` moves the ramp inwards **and
+widens the full-strength interval** from [12, 24] to [11, 24], so D4 adds a unit
+of full-strength field on the inner side at the same time as it moves the ramp.
+No option in this binary translates the envelope whole, so these two cannot be
+separated here, and that is why branch C makes no attribution.
+
+#### What D4 settles about the time step
+
+```
+dt_cfl=0.0137596 steps=21816 dt_mean=0.0137514
+```
+
+The CFL bound takes its face speeds from the metric alone, so it is a function
+of the mesh and the geometry and not of `bandLo`. D4 shares D3's mesh exactly,
+and these are therefore **D3's own numbers**, recovered after the fact as the
+declaration said they would be. The internal check holds: 21,816 steps against
+the 21,804 that 300 / dt_cfl requires, the 12 extra being the substeps clipped
+onto the 24 sample times, and dt_mean x steps = 300.0.
+
+The *ratio* that D3's confound needs is still not measured, because the
+[10, 44] nr=136 baseline predates this instrumentation. It can be **bounded**,
+using the CFL bound's form `0.4 / (s_r/dr + s_θ/dθ)` and the fact that both face
+speeds are maximised at the innermost face and are larger at r=8 than at r=10.
+Two measurements of this [8, 44] geometry at dr=0.25, nt=46 and nt=318, give
+s_r = 1.0073 and s_θ = 0.0551 for it; the [10, *] geometry at nt=46 and the same
+dr gives one equation, and monotonicity in r_in closes it to an interval. The
+result is that the baseline's step at nt=318 lies in [0.01409, 0.01636], so
+**D3's step was between 2.4 % and 15.9 % shorter** than the baseline's.
+
+D3 assumed "at most 1.25" for that factor when it bounded its own confound ring
+by ring. The measured bound is **at most 1.19**, slightly tighter, so **D3's
+verdict is unaffected and its mesh bound is marginally stronger** than it
+claimed. Closing the interval to a single number needs one short run on the
+[10, 44] nr=136 nt=318 grid, which prints dt_cfl at construction; it is not
+launched here.
+
+#### Reported without a gate, and not comparable
+
+The inner-band median reads 1.03674 and the middle 0.965678, the outer 0.91317,
+with `criterion middle_error=0.0343222 tolerance=0.15`. As declared at
+`fd744c5` and already at `133f50f`, **moving `bandLo` changes the equilibrium**,
+so none of these is comparable with D3's 1.02821 / 0.97444 / 0.91455, nor the
+middle one with the 0.9543 / 0.9729 / 0.98156 convergence sequence. **D4 is not
+a grid of criterion A's convergence study.** Criterion A's band, gate, guards
+and verdict stay the ones committed at `6218c2d`. `boundary_E/M0` reads
+0.0041953 against D3's 0.00345356 and keeps no threshold.
+
+#### What D4 does not settle, and one pre-declared expectation it refutes
+
+* **The crest still has no cause.** It survived a halved dr in D2, a boundary
+  moved eight cells away in D3, and a ramp moved four cells inwards here, which
+  shifted it without weakening it. Candidate (a) is not resolved in either
+  direction.
+* **The ramp and the width of the full-strength band are confounded**, by the
+  only knob the binary exposes. Separating them needs an option that translates
+  the envelope at constant width, which does not exist and is not built here.
+* **The expectation declared for D5's divergence guard is refuted, and D5's
+  risk of being void is higher than declared.** `fd744c5` says "the divergence
+  is not the risk" for D5, reasoning from D3's unchanged *old* measure and from
+  D2's 73 % of the bound. D4 is the first dr=0.25 grid on [8, 44] whose per-cell
+  measure is recorded and it reads **8.5553e-12, 85.6 % of the bound**, above
+  D2's value at twice the dr. Applying the calibrated 1.101 for a halving of dr
+  gives about 9.4e-12 for D5, 94 % of the bound, and the calibration is already
+  known to under-predict at full duration by about 10 %. So D5 now stands at
+  real risk on **two** guards, the outer band's logarithmic residual and the
+  per-cell divergence, where the declaration named only the first. The bound is
+  not relaxed on that account: the consequence is only that a void D5 is more
+  likely than the declaration said, and this is recorded before D5 is read.
+  **That estimate was itself wrong, and the D5 section records by how much**:
+  the measured divergence came in 17 % under it and the guard was never close.
+  This bullet stands exactly as written, because it was written before D5 ran
+  and the record is of what was expected, not of what turned out.
+* **The dB/dv systematic is untouched**, as is the absence of a guard on the
+  spread of ratios inside a band, and the monotone drift inside the outer band.
+
+### D5 — void by the guard declared for it, and unread
+
+D5 was attempted twice. The first attempt was **stopped by the environment at
+t = 75 of 300** because the machine ran critically low on memory while the
+session was idle; that stop is external to the measurement, no guard fired and
+the run never reached the fitting stage, and no number from its partial log is
+used anywhere. The second attempt is the one read here: it ran to the end,
+4,561.69 s at ten OpenMP threads, and returned **`verdict=fail`**.
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 8 --rout 44 --nr 288 --time 300 --tolerance 0.15 --verbose
+```
+
+#### The guards, and the one that breached
+
+| guard | bound | measured |
+|---|---|---|
+| per-cell normalised ∇·B, peak over the run | < 1.0e-11 | 7.76891e-12 |
+| mass residual | < 1e-10 | 1.49254e-14 |
+| energy residual | < 1e-10 | 9.68821e-17 |
+| core floors / repairs | 0 / 0 | 0 / 0 at all 24 checkpoints |
+| ρ, W, σ ceilings | all 0 | 0, 0, 0 |
+| rings fitted per band | 16 of 16 | 16, 16, 16, `missing`=0 |
+| worst log residual, inner band | < 0.25 | 0.0783128 |
+| worst log residual, middle band | < 0.25 | 0.112548 |
+| **worst log residual, outer band** | **< 0.25** | **0.251687 — BREACHED** |
+
+**The grid is void. By the rule committed at `fd744c5`, nothing in it is read.**
+The breach sets one verdict for the whole run, so no median of this grid is
+quoted here, not even as an indication, the three declared branches on m are
+**not evaluated**, the crest is not located, and no partial reading is
+improvised. The 0.25 bound is not relaxed, the bands are not narrowed and the
+run is not shortened. Only the guards above, and the mesh quantities of the next
+subsection, are recorded — the same treatment the first D2 attempt received at
+`3ed326f`, whose divergence value was recorded while its median was not.
+
+#### The declared risk fired, and it fired where it was declared to
+
+The declaration computed this in advance: the outer band's residual went to
+0.247351 under a halved dr, a factor 1.511, and to 0.1676 under D3's boundary
+move, a factor 1.0238, so D5 combining both was predicted at
+0.247351 x 1.0238 = **0.2533** against a bound of 0.25, and the declaration said
+in those words that D5 "stands close to an even chance of returning
+`verdict=fail` on the outer band, and that is declared here before it is
+launched rather than explained after it."
+
+The measured value is **0.251687**. The prediction was high by 0.0016, **0.6 %
+in relative terms**, and it was committed before the grid was launched. The
+guard did exactly what it was built to do and the outcome was not a surprise to
+the record.
+
+#### One pre-declared expectation held, and one revision of mine was wrong
+
+The declaration said the divergence was not the risk for D5 and expected
+something near D2's 7.32e-12. It reads **7.76891e-12**, 77.7 % of the bound.
+**That expectation held.**
+
+The revision written into the D4 section did not. Reasoning from D4's 8.5553e-12
+on the [8, 44] grid at dr=0.25 and the calibrated 1.101 for a halving of dr, it
+put D5 near 9.4e-12, 94 % of the bound, and warned that D5 stood at risk on two
+guards rather than one. The measured value is 17 % below that estimate and the
+divergence guard was never close. The error is recorded rather than quietly
+dropped: **the 1.101 factor was calibrated for a halving of dr at constant
+domain, and it was applied here across a change of `bandLo` as well, since
+D4 carries `bandLo`=11 and D5 carries 12.** A factor measured for one change
+does not transfer across a second one, which is the same lesson the
+calibration section already recorded about transferring a short-run drift to a
+full-duration run.
+
+#### What is recorded from a void grid: the mesh, not the physics
+
+```
+dt_cfl=0.0120219 steps=24960 dt_mean=0.0120192
+```
+
+The CFL bound is computed at construction from the metric and the mesh alone,
+before a single step is taken, so it is not a reading of this grid's evolution
+and it survives the grid being void. It settles a point that a **committed**
+section gets wrong.
+
+The D2 section states: "dr = 0.125 is still well above r dθ = 0.044 at r = 10,
+so the CFL bound stays angular and dt should be unchanged." **That is not
+right**, and the arithmetic needs no void grid to show it. Two admissible
+measurements of the [8, 44] geometry at dr=0.25 — D4's nt=318 at 0.0137596 and
+the nt=46 verification run at 0.052288 — solve the bound
+`0.4 / (s_r/dr + s_θ/dθ)` for that geometry, giving s_r = 1.0073 and
+s_θ = 0.0551. The radial term is then **14 % of the bound at dr=0.25 and 24 % at
+dr=0.125**, not a negligible one, and halving dr is predicted to shorten the
+step by a factor 1.139. D5's `dt_cfl` corroborates it at 1.144, the residual
+0.6 % being the innermost face radius moving from 8.125 to 8.0625 with dr.
+
+Carried to the [10, 44] geometry of D2 itself, whose nt=46 bound of 0.0572821
+closes the same system under monotonicity in r_in, the same arithmetic puts
+D2's own step **about 14 % shorter at nr=272 than at nr=136**. D2's section
+asserts the opposite. That is a correction to a committed section, so it is
+not made by editing that section: it is recorded as a dated erratum at the end
+of this document, and the reasoning and the numbers live there.
+
+#### What the void leaves open
+
+* **The factorial is still incomplete and the question D2 left open is still
+  open.** Whether the inner boundary and the radial resolution are one mechanism
+  or two is untouched: the fourth cell has no admissible measurement.
+* **The declaration at `fd744c5` stays untouched and unspent.** Its branches,
+  its thresholds and its two predicted numbers, 1.00861 and 1.02821, were not
+  evaluated and remain the rule for whenever an admissible grid at r_in=8 and
+  dr=0.125 exists.
+* **The degradation of the outer band's fit under radial refinement is now the
+  obstacle, and it is a finding in its own right.** The residual runs 0.1637 at
+  dr=0.25 on [10,44], 0.247351 at dr=0.125 on [10,44], 0.20503 at dr=0.25 on
+  [8,44] with `bandLo`=11, and 0.251687 at dr=0.125 on [8,44]. Refining the
+  radial mesh makes a single-exponential fit of the outer band worse, by about
+  half, on both domains. Nothing in this document explains that, and no run is
+  declared for it here.
+* **Criterion A is untouched in both directions.** Its band, its gate, its
+  guards and its verdict are the ones committed at `6218c2d`, measured on the
+  domain they were declared on, and no diagnostic in this section touches them.
+
+## Errata
+
+Corrections to statements already committed in this document. The original
+sections are **not rewritten**: a reader who cites them must be able to see what
+they said when they were written, and what was later found to be wrong. Each
+entry is dated, names the commit it corrects, and says what the correction does
+and does not overturn.
+
+### E1 — 1 December 2026. D2's claim that halving dr leaves the time step unchanged
+
+**Corrects** the D2 section committed at `938423e`, in "What D2 does not
+settle", which reads:
+
+> It says nothing about the time step. dr = 0.125 is still well above
+> r dθ = 0.044 at r = 10, so the CFL bound stays angular and dt should be
+> unchanged. The cost ratio of 2.225 against a cell count ratio of 2 is
+> consistent with that once the new diagnostic's own overhead is counted, but
+> it is indirect.
+
+**That is wrong, in both of its parts.** The comparison it makes is not between
+dr and r dθ. The CFL bound is
+
+```
+dt = 0.4 / (s_r/dr + s_θ/dθ)
+```
+
+so what matters is whether the **radial term s_r/dr** is small beside the
+angular term s_θ/dθ, not whether dr is large beside r dθ. The two face speeds
+are not equal: s_r is of order unity, the radial light-crossing speed near the
+inner boundary, while s_θ is of order alpha/sqrt(g_θθ), some twenty times
+smaller at these radii. Comparing the mesh spacings alone silently assumes
+s_r = s_θ.
+
+**The measurement.** Two admissible grids of the [8, 44] geometry at dr=0.25
+pin the two speeds, D4's nt=318 at `dt_cfl=0.0137596` and the nt=46
+verification run at `dt_cfl=0.052288`, which is
+
+```
+grmhd_s7_mri_torus --rin 8 --rout 44 --nr 144 --nt 46 --time 20 --verbose
+```
+
+and whose only role here is to supply a second dθ on the same geometry, dt_cfl
+being fixed at construction and independent of the end time. Solving the bound
+for both gives
+**s_r = 1.0073 and s_θ = 0.0551** for that geometry. The radial term is then
+**14 % of the bound at dr=0.25 and 24 % at dr=0.125**, so halving dr shortens
+the step by a predicted factor **1.139**. D5's own `dt_cfl=0.0120219`
+corroborates it at 1.144, the remaining 0.6 % being the innermost face radius
+moving from 8.125 to 8.0625 with dr. The same system closed on the [10, 44]
+geometry, whose nt=46 bound is 0.0572821, under monotonicity of both face
+speeds in r_in, puts **D2's own step about 14 % shorter at nr=272 than at
+nr=136**.
+
+The second part of the quoted passage fails with the first. A cost ratio of
+2.225 against a cell ratio of 2 was read as consistent with an unchanged step;
+with the step 14 % shorter the step count rises by the same 14 %, so cells and
+steps together predict a ratio near 2.28, and the measured 2.225 is consistent
+with **that** instead. The arithmetic never supported the conclusion it was
+offered for.
+
+**What this overturns, and what it does not.** D2's reading of candidate (c)
+stands: its inner-band median moved 0.01960 against a declared threshold of
+0.01, and that reading is not touched here. What is overturned is the **ground
+D2 gave for dismissing a time-step confound**. D2 therefore carried a confound
+of its own, of the same order as the one D3 recorded and bounded, and unlike D3
+it did not bound it. **D2's verdict is not re-read on that account** — re-reading
+it needs an admissible grid, and D5, which would have supplied one, is void.
+The honest statement is that candidate (c) is implicated by a grid whose
+time-step confound was asserted away rather than bounded, and that this is a
+weaker result than D2's section claims.
+
+**Why this was not visible to D2.** The test printed neither dt nor the step
+count when D2 was run. That debt was recorded twice, by D3 and by D2 itself, and
+paid at `45ef3ce`; this erratum is the first thing the new output bought.
+
+### E2 — 1 December 2026. The divergence revision written into the D4 section
+
+**Corrects** the last bullet of "What D4 does not settle" in the same working
+set as this erratum, which estimated D5's per-cell ∇·B at about 9.4e-12, 94 % of
+its bound, and concluded that D5 stood at risk on two guards rather than one.
+
+**The measurement was 7.76891e-12, 77.7 % of the bound, and that guard was
+never close.** The estimate was 17 % high. Its error is named where it was made
+and is repeated here because it is the same class of mistake as E1: a factor
+measured for one change, the 1.101 for a halving of dr at constant domain, was
+carried across a second change, `bandLo` = 11 against 12, for which it was never
+calibrated. The calibration section had already recorded this class of failure
+once, when a drift measured at t_end = 20 M was carried to 300 M.
+
+The bullet is left standing in the D4 section rather than edited, because it was
+written before D5 ran and the value of the record is that it shows what was
+expected. **No bound was relaxed on the strength of the wrong estimate, and
+none is relaxed now that it is known to be wrong.**
