@@ -322,15 +322,43 @@ Two outer rings even return a negative slope, -0.116 Ω at r = 20.625 at
 nt=424 as well as -0.150 Ω at nt=318: the projection there follows no
 single growing mode, and their band median describes no rate.
 
-Independent verification of the mode identification, at nt=424: the dB/dv
-ratio actually measured in the fit window, compared with the -k b_z/s that the
-eigenvector imposes. It falls within **0.2 to 1.9 %** of the predicted value in
-the middle band, against 12 to 17 % in the inner and 11 to 73 % in the outer.
-The 10.8 % rate deficit of the middle band is therefore **not** an
-identification error: it really is the local channel mode growing there, with
-the expected eigenstructure to within 2 %. That the inner band, whose rate is
-the best matched, carries a **worse** eigenstructure than the middle one is not
-explained here and remains an open point.
+Mode identification at nt=424, **and a convention error corrected on
+30 November 2026**. The dB/dv ratio actually measured in the fit window was
+compared with -k b_z/s_predicted. On this domain it falls within **0.2 to
+1.9 %** of that value in the middle band, against 12.1 to 16.5 % in the inner
+and 11.3 to 72.7 % in the outer. Those figures were re-measured on 30 November
+2026 by recomputing this grid with the same binary, and they come back
+identical: 0.19 to 1.88 %, 12.14 to 16.46 %, 11.27 to 72.69 %, together with
+every group median, 1.05944 / 0.89186 / 0.39840, the outer residual of
+0.416622, `middle_error` = 0.10814 and `verdict=fail`.
+
+**The comparison itself was the wrong one, and the apparent 2 % agreement was a
+cancellation.** The eigenvector fixes dB_r/dv_r = -k b_z/s with the **actual**
+growth rate s, not with the predicted one. Dividing by s_predicted folds the
+rate error back into the eigenstructure test, and in the middle band of this
+domain the two happened to cancel: the rate is 10.8 % low and the measured
+dB/dv is about 11 % low, so their ratio sits at 1.00. Measured against
+-k b_z/s_measured instead, the middle band is **7.5 to 13.9 %** off, the inner
+band **5.9 to 12.4 %**, and the outer band 34 to 103 % where its fits are
+broken anyway.
+
+Three consequences, and they are not cosmetic. The 2 % figure is **not** an
+independent verification of the mode identification: it was computed from
+s_predicted, the very quantity under test. The open point recorded here
+earlier, that the inner band carried a **worse** eigenstructure than the middle
+one although its rate was better matched, **dissolves**: with the right
+denominator the inner band is the better of the two, as its rate already
+suggested, and there was never a paradox to explain. What is left is one
+coherent systematic: |dB/dv| sits **between 5.9 % and 24.5 % below**
+-k b_z/s_measured in every band of every grid of both domains, the broken outer
+band of [10, 26] excepted, and it worsens outwards, where cells per wavelength
+also decrease outwards while v_φ² and 1/kH both improve. It is recorded as a
+diagnostic and not turned into a budget: `ring.bz` is a weighted ring average
+while dB/dv is a ratio of fitted projections, and `ring.dBdv` is sampled at the
+last point of the fit window instead of being fitted over it. Neither is
+repaired here. **Nothing in criterion A depends on this**: the declared gate is
+on the rate, and the only place dB/dv enters a guard is its sign, which is
+unaffected.
 
 ### Observed convergence order
 
