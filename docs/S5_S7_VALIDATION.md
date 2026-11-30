@@ -1565,3 +1565,136 @@ concerns the non-linear phase, forbidden in 2D by Cowling's theorem.
 * None of this concerns the non-linear phase. The saturation of the channel
   mode and sustained turbulence remain **forbidden in 2D by Cowling's
   theorem** and require 3D.
+
+### D1 — result, read by the rule declared above
+
+Both grids were computed with the rule of the section above already in the git
+history, at commit `133f50f`, and with the instrumentation at `13a2d01`.
+Nothing in the rule was touched afterwards.
+
+```
+grmhd_s7_mri_torus --measure --nt 530 --rin 10 --rout 44 --nr 136 --time 300 --tolerance 0.15 --verbose
+grmhd_s7_mri_torus --measure --nt 318 --rin 10 --rout 44 --nr 136 --time 300 --tolerance 0.15 --verbose
+```
+
+**The regression test declared with the change passes exactly.** Stripping the
+new `diag` lines and the wall-clock line, the nt=530 log is **identical, line
+for line**, to the log of Run 4 committed at `6218c2d`, and the nt=318 log is
+identical to the log of Run 2 committed at `2a579dc`: every `fit` line, every
+`group` line, every `@invariant` line, the closing audit and the `criterion`
+line. Both return `verdict=pass`. The diagnostic rings therefore touch no
+median, no guard and no gate, as declared. Only the wall clock differs,
+4,288 s against 4,397 s and 1,619 s against 2,003 s; it is not a declared
+quantity and the arithmetic is bit for bit the same.
+
+#### The declared reading, grid by grid
+
+The prediction concerned the four rings of the gap r in (15,16), their two
+bracketing values being measurements already in hand.
+
+| | 14.875 | **15.125** | **15.375** | **15.625** | **15.875** | 16.125 |
+|---|---:|---:|---:|---:|---:|---:|
+| excess at nt=530 | +2.167 % | **+0.671** | **-0.102** | **-1.124** | **-1.786** | -1.888 % |
+| deviation from the chord | | -0.685 | -0.647 | -0.858 | -0.709 | |
+| excess at nt=318 | +0.518 % | **-0.991** | **-2.447** | **-3.265** | **-4.054** | -4.479 % |
+| deviation from the chord | | -0.510 | -0.966 | -0.785 | -0.574 | |
+
+**Monotonicity, both grids: met.** At nt=530 the six values run +2.167, +0.671,
+-0.102, -1.124, -1.786, -1.888, and at nt=318 they run +0.518, -0.991, -2.447,
+-3.265, -4.054, -4.479. Both sequences are strictly decreasing, with no jump
+and no second sign change.
+
+**The declared windows on the sign change: both hit.** At nt=530 the crossing
+falls between r=15.125 and r=15.375, at **r = 15.34** by straight-line
+interpolation, inside the declared [15.2, 15.8]; the rule's own straight-line
+prediction was 15.54. At nt=318 it falls between r=14.875 and r=15.125, at
+**r = 14.96**, inside the declared 15.0 +- 0.25; the rule's prediction was
+15.01. The two windows were different because the measured brackets were
+different, and both were written down before these four rings were fitted.
+
+**The declared +-1 % scatter: met, and it is not scatter.** The four deviations
+from the straight chord are -0.685, -0.647, -0.858 and -0.709 at nt=530 and
+-0.510, -0.966, -0.785 and -0.574 at nt=318. All eight lie inside +-1 %, but
+they also all carry the **same sign** and nearly the same magnitude, about
+-0.7 %. That is not ring-to-ring scatter: it is a gentle, consistent convexity
+of one curve. The declared rule asked for a smooth profile and got something
+smoother than it asked for.
+
+#### Verdict
+
+**The single-profile hypothesis is confirmed on both grids. The excess is one
+smooth radial profile anchored at r <= 12, and D2 to D4 proceed**, D4 only
+after D3 for the reason recorded above. By the rule committed at `133f50f`,
+nothing here stops the plan and nothing here is rewritten.
+
+#### What the continuous profile additionally shows, which was not predicted
+
+With the gaps filled, the ratio is now known at all 32 rings between r=13.125
+and r=20.875 with no hole. Three facts follow that **the declared rule did not
+foresee**, and they are recorded as such: they are observations, not
+predictions met, and they must not later be quoted as though they had been
+declared.
+
+**1. The profile is two declines with a plateau between them, and the declared
+band sits on the plateau.** At nt=530: a steep fall from +7.57 % at r=13.125
+to -1.89 % at r=16.125, then a plateau at -1.9 +- 0.4 % across r = 16.1 to
+18.9, then a second fall to -6.44 % at r=20.875. At nt=318 the same shape, from
++6.77 % down to -4.48 %, a plateau at -4.5 +- 0.6 %, then a fall to -15.9 %.
+The pre-declared measurement band r = [16,18] is therefore **the one radial
+interval of the whole measured domain where the ratio is flat**. It was chosen
+before any of this was visible, for the stated reason that it is the compromise
+between relativistic corrections inwards and WKB locality outwards, and that
+choice turns out to sit between the two declines. This is recorded as a caution
+as much as a vindication: the flatness of the band is a property of lying
+between two disturbances, not evidence that they are absent, and the plateau's
+own level still moves with resolution, -4.5 % then -1.9 %.
+
+**2. Refinement moves the whole profile upwards, by an amount that grows
+outwards.** From nt=318 to nt=530 the signed excess rises at **every one of the
+32 rings**: +0.80 % at r=13.125, +1.65 % at r=14.875, +1.66 % at r=15.125,
++2.59 % at r=16.125, +3.11 % at r=17.875, +9.51 % at r=20.875. One
+single-signed correction, monotone in radius.
+
+**3. Therefore the inner band not converging and the outer band converging are
+the same correction with opposite signs.** The profile is positive inside
+r = 15 and negative outside it, so one upward correction makes the deviation
+from 1 shrink everywhere outside r = 15.125 and **grow** everywhere at or
+inside r = 14.875. Ring by ring, |excess| decreases with refinement at all 24
+rings from r=15.125 outwards and increases at all 8 rings from r=14.875
+inwards. **The dividing line falls inside the gap that was never fitted**,
+which is exactly why it had never been seen: before D1 the boundary between the
+converging and the diverging part of the domain was invisible.
+
+That reframes the question the ordered plan has to answer. It is no longer "why
+does the inner band behave differently", since nothing about the inner band's
+response to refinement is special once the profile is continuous: it is **why
+the uncorrected profile is positive inside r = 15**. A positive excess anchored
+where the envelope reaches full strength is still what has to be explained, and
+D2 to D4 still separate the three candidates inside r <= 12. The shift is not a
+pure truncation error of the vertical mesh either: r² grows by a factor 2.5
+from r=13.125 to r=20.875 while the shift grows by a factor 12. No model of it
+is proposed here.
+
+#### What D1 does not settle
+
+* **Nothing about the cause.** D1 was declared as a shape test and it tested a
+  shape. Which of the ramp, the inner boundary or dr=0.25 launches the
+  disturbance is untouched, and that is what D2 and D3 are for.
+* **The second gap, r in (18,19), was not covered by the prediction.** Its four
+  rings read -3.57, -4.61, -5.28 and -5.96 % at nt=318 and -0.83, -1.40, -0.49
+  and -0.83 % at nt=530. The first of them sits about 1.1 % above its inner
+  neighbour on both grids, and at nt=530 the four are not monotone. Their
+  logarithmic residuals climb through this gap, 0.0900 to 0.1219 at nt=530 and
+  0.1028 to 0.1397 at nt=318, so features of order 1 % there are not separable
+  from the quality of the fit itself. **No reading was declared for them and
+  none is taken.**
+* **The absence of a guard on the spread of the ratios inside a band** is
+  untouched, as is the monotone drift inside the outer band, which the filled
+  profile now shows beginning inside the (18,19) gap rather than at the band
+  edge.
+* **The dB/dv systematic recorded earlier is untouched.** The diagnostic rings
+  carry the same signature, |dB/dv| below -k b_z/s_measured, and they are not
+  used to study it.
+* **Criterion A is unaffected in both directions.** Its band, its gate, its
+  guards and its verdict are the ones committed at `6218c2d`, and the regression
+  test above is the proof that this run changed none of them.
