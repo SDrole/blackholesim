@@ -842,6 +842,34 @@ int run(const Options& opt) {
             if (!ratios.empty() && worstResidual > 0.25) ok = false;
         }
     }
+    // Diagnostic rings. Inside [measureLo, measureHi] there are radii that fall
+    // in no reporting group, the gaps r in (15,16) and (18,19). They are built
+    // like every other ring and are fitted here for SHAPE ONLY: they enter no
+    // group median, no residual guard and no gate, so the verdict below is
+    // exactly what it was before this block existed. They answer one question:
+    // whether the deviation from the prediction is one smooth function of
+    // radius or a property of each band taken separately.
+    if (opt.verbose) {
+        for (auto& ring : rings) {
+            bool inGroup = false;
+            for (const auto& g : kGroups)
+                if (ring.r >= g.rLo && ring.r <= g.rHi) inGroup = true;
+            if (inGroup || !(ring.sPred > 0)) continue;
+            const bool fitted = fitGrowth(ring);
+            std::cout << "  diag r=" << ring.r;
+            if (!fitted) {
+                std::cout << " no_fit gain=" << ring.gain << " (diagnostic only)\n";
+                continue;
+            }
+            std::cout << " s/Omega=" << ring.slope / ring.design.omega
+                      << " pred=" << ring.sPred / ring.design.omega
+                      << " ratio=" << ring.slope / ring.sPred
+                      << " log_residual=" << ring.residual
+                      << " dBdv=" << ring.dBdv
+                      << " dBdv_expected=" << -setup.k * ring.bz / ring.sPred
+                      << " (diagnostic only)\n";
+        }
+    }
     // Quantitative criterion on the middle group only. No ordering is asserted
     // across groups: with a fixed proper wavelength and a uniform theta mesh
     // the cells per wavelength DECREASE outwards (dz = r dtheta) while the
@@ -887,6 +915,12 @@ int main(int argc, char** argv) {
             else if (a == "--rout") opt.rOut = std::stod(value());
             else if (a == "--wedge") opt.wedge = std::stod(value());
             else if (a == "--tolerance") opt.tolerance = std::stod(value());
+            // The radial extent over which the vertical field is at full
+            // strength. Exposing it only ADDS a knob: the defaults stay 12 and
+            // 24, so every run recorded in docs/S5_S7_VALIDATION.md remains
+            // reproducible with the command line printed there.
+            else if (a == "--bandlo") opt.bandLo = std::stod(value());
+            else if (a == "--bandhi") opt.bandHi = std::stod(value());
             else if (a == "--design") opt.design = true;
             else if (a == "--verbose") opt.verbose = true;
             else if (a == "--measure") opt.measure = true;
@@ -897,6 +931,15 @@ int main(int argc, char** argv) {
               opt.rIn > 1 && opt.rOut > opt.rIn + 10 && opt.tolerance > 0 &&
               opt.wedge > 0.2 && opt.wedge <= pi / 2 + 1e-4))
             throw std::invalid_argument("Option out of range");
+        // The field envelope ramps up over [bandLo-2, bandLo] and down over
+        // [bandHi, bandHi+2], and it must vanish AT both radial boundaries:
+        // a field clipped by the boundary would leave a non-zero normal field
+        // there, which is a different perturbation and not a narrower band.
+        // The defaults satisfy this as an equality on the default domain.
+        if (!(opt.bandLo >= opt.rIn + 2 - 1e-9 && opt.bandHi <= opt.rOut - 2 + 1e-9 &&
+              opt.bandHi >= opt.bandLo + 4))
+            throw std::invalid_argument(
+                "The field envelope [bandLo-2, bandHi+2] must fit inside [rin, rout]");
         // A rounded 1.5708 on the command line must still mean the exact
         // pole-to-pole wedge, where the axis boundary conditions apply.
         opt.wedge = std::min(opt.wedge, pi / 2);
