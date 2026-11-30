@@ -751,6 +751,14 @@ int run(const Options& opt) {
 
     const auto wall = std::chrono::steady_clock::now();
     for (auto& ring : rings) sample(ring, solver, twin, 0);
+    // Time step accounting, reported on a line of its own below. The CFL bound
+    // evaluates the angular term at the INNERMOST radius, so a run that moves
+    // rin shortens the step as well as moving the boundary, and a run that
+    // refines nt shortens it too. Without dt and the step count in the log the
+    // two effects cannot be separated after the fact, which is what forced the
+    // D3 and D2 diagnostics of docs/S5_S7_VALIDATION.md to bound the confound
+    // instead of measuring it.
+    long long stepsTaken = 0;
     for (int step = 1; step <= opt.samples; ++step) {
         const double end = opt.time * step / opt.samples;
         // The twin must follow the same time steps, otherwise the difference
@@ -759,6 +767,7 @@ int run(const Options& opt) {
             const double dt = std::min(end - solver.time(), solver.maxDt());
             solver.step(dt);
             twin.step(dt);
+            ++stepsTaken;
         }
         for (auto& ring : rings) sample(ring, solver, twin, solver.time());
         if (opt.verbose) {
@@ -900,6 +909,13 @@ int run(const Options& opt) {
     }
     if (opt.verbose) limiterExtent(setup, solver, opt.measureLo, opt.measureHi);
     audit(setup, solver, m0, e0, counts0, divScale);
+    // dt_cfl is the bound itself, fixed at construction by the geometry and
+    // therefore constant through the run; dt_mean is the step actually taken,
+    // shorter only because the last substep before each sample is clipped to
+    // land on the sample time exactly.
+    std::cout << "dt_cfl=" << solver.maxDt() << " steps=" << stepsTaken
+              << " dt_mean=" << (stepsTaken ? solver.time() / double(stepsTaken) : 0.0)
+              << "\n";
     std::cout << "seconds=" << seconds << " verdict=" << (ok ? "pass" : "fail") << "\n";
     return ok ? 0 : 1;
 }
