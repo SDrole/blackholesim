@@ -607,7 +607,11 @@ void audit(const ModeTorus& setup, const FiniteVolumeMHD& run, double mass0,
               << " added_E/M0=" << totals.energyAdded / mass0
               << " boundary_E/M0=" << run.boundaryEnergy() / mass0
               << " rho,W,sigma=" << totals.density << ',' << totals.lorentz << ','
-              << totals.sigma << "\n";
+              << totals.sigma
+              // Printed beside the global-scale form, not in its place: every
+              // value already recorded in the documentation stays comparable.
+              // The enforced bound below is still the old one in this commit.
+              << " div_cell_relative=" << run.peakCellRelativeDivergence() << "\n";
     if (!(std::abs(massResidual) < 1e-10 && std::abs(energyResidual) < 1e-10 &&
           relativeDivergence < 1e-12 && floors == totals.energy &&
           repairs == totals.energyRecovery))
@@ -766,6 +770,7 @@ int run(const Options& opt) {
                       << " div_relative="
                       << (divScale > 0 ? solver.peakDivergence() / divScale
                                        : solver.peakDivergence())
+                      << " div_cell_relative=" << solver.peakCellRelativeDivergence()
                       << '\n' << std::flush;
         }
         if (liveDiagnostics()) {

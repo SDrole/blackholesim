@@ -53,7 +53,7 @@ FiniteVolumeMHD::FiniteVolumeMHD(int nx,int ny,double gamma,const Profile& initi
         primitives_.push_back(p);
         state_.push_back(pack(q));
     }
-    peakDivergence_=divergence();
+    trackDivergence();
 }
 
 FiniteVolumeMHD::FiniteVolumeMHD(int nx,double gamma,const Profile& initial,LocalSource source)
@@ -98,7 +98,7 @@ FiniteVolumeMHD::FiniteVolumeMHD(AxisGrid g,double gamma,const Profile& initial,
         thermalCounts_.resize(state_.size());
         counts_.add(recover(state_,primitives_,thermalCounts_));
     }
-    peakDivergence_=divergence();
+    trackDivergence();
 }
 
 FiniteVolumeMHD::FiniteVolumeMHD(AzimuthRing ring,double gamma,
@@ -358,7 +358,7 @@ void FiniteVolumeMHD::step(double dt) {
     state_.swap(stage);
     primitives_.swap(candidate);
     time_+=dt;
-    peakDivergence_=std::max(peakDivergence_,divergence());
+    trackDivergence();
 }
 
 void FiniteVolumeMHD::advanceTo(double end) {
@@ -366,9 +366,20 @@ void FiniteVolumeMHD::advanceTo(double end) {
     while (time_<end) step(std::min(end-time_,maxDt()));
 }
 
-double FiniteVolumeMHD::divergence() const {
-    if (ny_==1) return 0; // Bx constant by the constructor and identically zero normal flux.
-    double peak=0;
+// Both peaks in one sweep. The absolute value differences the densitised
+// field and divides by the mesh spacing, so it grows as 1/(dx dy) at fixed
+// field and cannot carry a resolution-independent bound on its own.
+//
+// The relative value divides each corner's divergence by the scale of the very
+// terms differenced AT THAT CORNER, |S^x|/dx + |S^y|/dy from the same four
+// states. It is therefore the relative cancellation error of that difference,
+// it is dimensionless, and it is invariant under refinement of either mesh
+// direction. Dividing the peak divergence by a maximum scale taken over the
+// whole mesh is not invariant: when the two maxima sit in different cells, the
+// ratio grows as 1/dx under radial refinement for a purely arithmetic reason.
+FiniteVolumeMHD::DivergencePeak FiniteVolumeMHD::divergencePeak() const {
+    DivergencePeak out{};
+    if (ny_==1) return out; // Bx constant by the constructor and identically zero normal flux.
     const int start=centers_.empty()?0:1;
     for (int j=start;j<ny_;++j) for (int i=start;i<nx_;++i) {
         const auto& c=state_[index(i,j)];
@@ -377,8 +388,23 @@ double FiniteVolumeMHD::divergence() const {
         const auto& lb=state_[index(i-1,j-1)];
         const double div=0.5*(((c[5]-l[5])+(b[5]-lb[5]))/dx_+
                               ((c[6]-b[6])+(l[6]-lb[6]))/dy_);
-        peak=std::max(peak,std::abs(div));
+        out.absolute=std::max(out.absolute,std::abs(div));
+        const double sx=std::max(std::max(std::abs(c[5]),std::abs(l[5])),
+                                 std::max(std::abs(b[5]),std::abs(lb[5])));
+        const double sy=std::max(std::max(std::abs(c[6]),std::abs(l[6])),
+                                 std::max(std::abs(b[6]),std::abs(lb[6])));
+        // A field-free corner has no scale and is skipped rather than made 0/0.
+        const double scale=sx/dx_+sy/dy_;
+        if (scale>0) out.relative=std::max(out.relative,std::abs(div)/scale);
     }
-    return peak;
+    return out;
+}
+
+double FiniteVolumeMHD::divergence() const {return divergencePeak().absolute;}
+
+void FiniteVolumeMHD::trackDivergence() {
+    const DivergencePeak p=divergencePeak();
+    peakDivergence_=std::max(peakDivergence_,p.absolute);
+    peakCellRelative_=std::max(peakCellRelative_,p.relative);
 }
 }

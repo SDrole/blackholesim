@@ -32,6 +32,10 @@ public:
     double maxDt() const;
     double divergence() const;
     double peakDivergence() const {return peakDivergence_;}
+    // The same peak, normalised cell by cell instead of by a global scale.
+    // See divergencePeak() in the source for why the distinction matters on a
+    // mesh refined in one direction only.
+    double peakCellRelativeDivergence() const {return peakCellRelative_;}
     double time() const {return time_;}
     double mass() const;
     double energy() const;
@@ -43,6 +47,9 @@ public:
 private:
     using State=std::array<double,8>;
     int index(int i,int j) const;
+    struct DivergencePeak {double absolute=0,relative=0;};
+    DivergencePeak divergencePeak() const;
+    void trackDivergence();
     // Threads are worth their overhead only on the two-dimensional grids,
     // and the periodic column and the azimuthal ring must stay serial:
     // they carry a cell-local source and modular indexing. See the
@@ -59,7 +66,7 @@ private:
     bool ct_=true;
     LocalSource columnSource_;
     bool doubleRepairHeating_=false;
-    double time_=0,peakDivergence_=0;
+    double time_=0,peakDivergence_=0,peakCellRelative_=0;
     std::vector<State> state_;
     std::vector<MagneticPrimitive> primitives_;
     std::vector<KerrMHDPoint> centers_,xFaces_,yFaces_;
