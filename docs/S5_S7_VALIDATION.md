@@ -2205,3 +2205,221 @@ energy is essentially unchanged, 8.79e-07 to 8.68e-07.
 * **The hump near r = 14 has no explanation.** It survives both a doubled
   radial resolution and a boundary moved eight cells away, which is what makes
   it the thing left to explain.
+
+### D4 and D5 — declared before being launched
+
+D2 and D3 each implicated a candidate and eliminated none, so the plan of
+`133f50f` is not finished. Candidate (a), the envelope ramp, is still untested,
+and the crest of about +4 % near r = 14 that both refinements leave standing
+has no explanation at all. The two runs below are declared here, in this order,
+before either of them is launched. D4's reading rule **replaces** the one
+declared at `133f50f`, for the reason given under it; D5 is new and completes a
+factorial design three of whose four cells are already measured. No run is
+launched by this section.
+
+**The thread count is not a confound.** Both runs use ten OpenMP threads. Every
+threaded loop writes one distinct index per iteration and reduces into no
+shared accumulator, so the arithmetic is bit for bit independent of the thread
+count. That property was re-checked on the default grid at one thread against
+ten before these runs were launched, and the two logs are identical outside the
+wall-clock line. The quantities declared below are therefore comparable with
+every grid already recorded in this document.
+
+#### D4 — move the envelope ramp. One change on D3's grid.
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 8 --rout 44 --nr 144 --time 300 --tolerance 0.15 --bandlo 11 --verbose
+```
+
+`bandLo` from 12 to 11, so the envelope reaches full strength over [9, 11]
+instead of [10, 12] and the inner edge of the measured band, r = 13.125, sits
+8.5 cells from the end of the ramp instead of 4.5. Everything else is D3's
+grid: r_in = 8, r_out = 44, nr = 144, dr = 0.25, nt = 318, `bandHi` = 24. The
+baseline it is read against is **D3 itself**, recorded above, and not the
+[10, 44] reference. Estimated cost: D3's own 1,947 s, near 33 min.
+
+**Why the rule declared at `133f50f` is replaced rather than applied.** That
+rule reads: if the excess at r = 13.125 falls by at least a third, from +7.57 %
+to below +5.0 %, the ramp is the source. On D3's grid — which is the grid the
+same plan declared for D4 — that ring already reads **-2.41 %** with `bandLo`
+still at 12. The trigger is therefore met before D4 changes anything, and the
+rule as written would pass whatever D4 did. It is vacuous, not strict, and
+applying it would be worse than replacing it: the quantity it was built to
+watch, the excess at the inner edge of the band, has since been moved by two
+other changes. The rule below is declared on the one feature that survived both
+of them.
+
+**The crest, defined as a measurement.** Over the fitted rings with r < 16 —
+the eight band rings of r = [13,15] and the four diagnostic rings of the gap
+r in (15,16), all printed by `--verbose` — let **E_max** be the largest excess
+over the prediction and **r_max** the radius at which it occurs. On D3's grid
+the recorded values are **E_max = +4.24 % at r_max = 14.375**. The limitation of
+that baseline is stated rather than hidden: the D3 section tabulates seven of
+the eight band rings and r = 14.625 is not among them. Its two neighbours read
++4.24 % and +4.06 %, so it cannot raise E_max by more than about 0.1 % nor move
+r_max by more than one ring, and neither margin reaches any branch boundary
+below.
+
+**One side effect of the only knob available, declared.** `bandLo` sets the
+upper end of the ramp, so moving it from 12 to 11 both moves the ramp inwards
+and **widens the full-strength interval** from [12, 24] to [11, 24]. It is not
+a translation of the whole envelope, and no option in this binary performs one.
+The ramp does move, which is what branches A and B read, but the widening comes
+with it and cannot be separated by this run. It is recorded here so that
+neither branch is later quoted as though the ramp had moved alone.
+
+**Declared prediction.** The envelope reaches full strength at r = `bandLo`, so
+moving `bandLo` by 1.0 moves that anchor inwards by four cells. If the crest is
+launched by the ramp, two things must happen together: it must follow the anchor
+inwards, and it must weaken, because its distance from the band edge nearly
+doubles.
+
+**Branches, disjoint, fixed here before measurement.**
+
+* **A — the ramp is the source.** `r_max <= 13.875` **and** `E_max < +2.8 %`.
+  The radius has moved inwards by at least 0.5, half of the ramp's displacement
+  and two ring spacings, and the height has fallen by at least a third, the same
+  fraction the replaced rule used. Then candidate (a) is a material contributor,
+  **all three candidates of `133f50f` are implicated and none is exonerated**,
+  and the measurement must place the band further from the ramp.
+* **B — the ramp is exonerated.** `E_max` between +3.24 % and +5.24 %, within
+  the +-1 % ring scatter of +4.24 %, **and** `r_max` between 14.125 and 14.625,
+  within one ring of 14.375. The crest does not follow the ramp, candidate (a)
+  falls, and the crest then has no candidate left anywhere in the setup. That is
+  the case the plan's closing clause already covers: **improve the reference,
+  never weaken the measurement.** Narrowing the band, loosening the tolerance
+  and shortening the run stay refused.
+* **C — partial, or no crest at all.** Anything else. Three sub-cases are named
+  so that none of them is improvised afterwards: the height falls but the radius
+  does not move; the radius moves but the height does not; or no ring with
+  r < 16 exceeds +1 %, so there is no crest to locate. In every one of them the
+  ramp is coupled to the crest without being its sole anchor, **no causal
+  attribution is made**, and the next run is declared only after this reading,
+  never before it.
+
+**Reported without a gate.** The inner-band median, which carries **no
+threshold for D4**: moving `bandLo` changes the equilibrium, so it is not
+comparable with D3's 1.02821 in the way D2's and D3's medians were comparable
+with the reference. For the same reason, and as `133f50f` already declared,
+**D4 is not a grid of criterion A's convergence study and its middle median is
+not comparable** with the 0.9543 / 0.9729 / 0.98156 sequence or with D3's
+0.97444. Criterion A's band, gate, guards and verdict stay the ones committed
+at `6218c2d`.
+
+**What D4 settles about the time step at no extra cost.** The CFL bound is
+`0.4 / (s_r/dr + s_θ/dθ)` with the face speeds taken from the metric alone, so
+it is a function of the mesh and the geometry and does **not** depend on
+`bandLo`. D4 shares D3's mesh exactly. The `dt_cfl` and `steps` that the test
+now prints are therefore **D3's own**, and the confound D3 could only bound from
+the wall clock becomes a measured number. It is declared here as what it is: a
+property of the geometry recovered after the fact, not a new measurement of
+D3's physics.
+
+**Guards.** Every guard of point 1 of `315a3fb` applies unchanged and each one
+is a veto: per-cell normalised ∇·B below 1.0e-11, mass and energy residuals
+below 1e-10, zero floors, repairs and ceilings in the core, 8 rings fitted of 8
+required in every band with `missing` = 0, and a worst logarithmic residual
+below 0.25 in every band. The core risk of a boundary at r = 8 was declared at
+`133f50f` and D3 showed it admissible at this dr; it is re-checked and is still
+a veto. If any guard fails, the grid is **void and unread**, as the first D2
+attempt was at `3ed326f`: no median and no crest of a void grid is quoted, not
+even as an indication.
+
+#### D5 — complete the factorial. r_in = 8 and dr = 0.125 together.
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 8 --rout 44 --nr 288 --time 300 --tolerance 0.15 --verbose
+```
+
+D2's verdict left one question open and said so: the boundary and the radial
+resolution landed on the same inner median, 1.02821 against 1.02845, and two
+mechanisms landing on one number may be one mechanism or may be a coincidence.
+D5 settles it, because three cells of a 2x2 design on (r_in, dr) are already
+measured and D5 is the fourth.
+
+**nr = 288, not 272.** On [8, 44] a count of 272 gives dr = 36/272 = 0.13235,
+and r = 13.0625 is then not a cell centre: the ring radii would differ from
+D2's, and both the ring-by-ring comparison and the check that the predicted rate
+matches to the last printed digit would be lost. nr = 288 gives dr = 0.125
+exactly, so D5 shares **D2's entire ring set**, 16 rings per band, with
+r = 13.0625 as the innermost fitted ring on both.
+
+| cell | r_in | nr | dr | cells to the first fitted ring | inner median |
+|---|---:|---:|---:|---:|---:|
+| reference | 10 | 136 | 0.25 | 12.5 | 1.04805 |
+| D3 | 8 | 144 | 0.25 | 20.5 | 1.02821 |
+| D2 | 10 | 272 | 0.125 | 24.5 | 1.02845 |
+| **D5** | **8** | **288** | **0.125** | **40.5** | **to be measured** |
+
+**Each hypothesis predicts a number, and both numbers are computed here.** Write
+m for D5's inner-band median.
+
+* **Two independent mechanisms, additivity.** The boundary move measured
+  -0.01984 on the reference and the dr refinement measured -0.01960 on the same
+  reference, so m = 1.04805 - 0.01984 - 0.01960 = **1.00861**.
+* **One mechanism, the cells between the inner boundary and the first fitted
+  ring.** This hypothesis predicts itself from its own three points: 12.5 to
+  20.5 cells cost -0.0198, while 20.5 to 24.5 cost only -0.00024. It is already
+  **saturated** beyond about twenty cells, so 40.5 cells must buy nothing
+  further and m = **1.02821**.
+
+The two predictions differ by 0.01960, **twice the 0.01 threshold** that both
+D2 and D3 were read against, so the test is powered. Write
+`delta = 1.02821 - m` for what the second change buys beyond the first.
+
+**Branches, disjoint, fixed here before measurement.**
+
+* **A — the shifts add.** `m <= 1.0135`, that is delta at least 75 % of 0.0196.
+  The boundary and the radial resolution are **two independent mechanisms**, the
+  single-cause reading of the cell count is **refuted**, and the inner band's
+  convergence study is a two-dimensional study, which D2's verdict already
+  requires.
+* **B — one mechanism.** `m >= 1.0233`, that is delta at most 25 %. The second
+  change buys nothing: D2 and D3 were measuring **the same thing**, the cell
+  count is the controlling variable, and the cause is one boundary layer
+  resolved in cells rather than two separate causes.
+* **C — partial redundancy.** `1.0135 < m < 1.0233`. Neither reading is
+  supported. The response is the two-dimensional convergence study with **no
+  causal claim attached**, and this branch is written here so that it is read as
+  a declared outcome and not as a disappointment.
+
+**Reported without a gate**, with one clause that does bite. The middle-band
+median: if it moves by more than 0.01 from D2's 0.958178, the two-direction
+repeat of criterion A's own convergence study is triggered, exactly as declared
+at `133f50f`; D2 did not trigger it, at 0.003904. The excess at r = 13.0625,
+directly comparable with D2's +0.28 % because the ring set is identical. The
+crest, which D2 puts at +3.75 % near r = 14.06 and D3 at +4.24 % near r = 14.4:
+it is **declared here** that a crest surviving above +2 % on D5 has survived a
+halved dr and a boundary moved twenty cells outwards **at the same time**, which
+leaves the ramp as its only remaining anchor, while a crest below +2 % was a
+residue of the two contributors and weakens what D4 is looking for. And
+`dt_cfl` with `steps`, which make D5 **the first grid of this study whose
+time-step confound is measured rather than bounded**.
+
+**Guards, and a declared risk that is likely to fire.** Every guard of point 1
+of `315a3fb` applies unchanged, each a veto, with the same consequence as for
+D4: a failure makes the grid void and unread and no median of it is quoted.
+
+The divergence is not the risk. D3 left the relative ∇·B unchanged to the last
+digit, 6.83e-13 before and after, so moving the inner boundary does not touch
+it, and dr is the same as D2's. Something near D2's 7.32e-12, 73 % of the bound,
+is what is expected.
+
+**The outer band's logarithmic residual is the risk, and it is quantified before
+the run.** Its history: 0.1637 at the nt=318 reference, improving to 0.1470 and
+0.1406 as nt is refined, 0.1676 when D3 moved the boundary, a factor 1.0238, and
+**0.247351 when D2 halved dr**, a factor 1.511, which used 98.9 % of the 0.25
+bound. Combining the two factors gives 0.247351 x 1.0238 = **0.2533** for D5,
+above the bound by 1.3 %. **D5 therefore stands close to an even chance of
+returning `verdict=fail` on the outer band, and that is declared here before it
+is launched rather than explained after it.** The guard sets one verdict for the
+whole run, so a breach in the outer band makes the entire grid inadmissible: the
+inner median is then **not read**, not even as an indication, and no partial
+reading is improvised. The 0.25 bound is not relaxed, the bands are not
+narrowed, the run is not shortened. If it fires, the degradation of the outer
+band's fit under radial refinement becomes the thing to explain, and completing
+the factorial at the higher nt where that fit is known to be better would need
+three further grids, which is a cost to weigh and not a step to take silently.
+
+Estimated cost: D2's 4,353 s scaled by 1.059 in cells and about 1.09 in steps,
+near **5,000 s, about 1 h 25**, with the usual wall-clock spread.
