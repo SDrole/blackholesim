@@ -1699,6 +1699,195 @@ is proposed here.
   guards and its verdict are the ones committed at `6218c2d`, and the regression
   test above is the proof that this run changed none of them.
 
+### D3 — result, read by the rule declared above
+
+The rule was in the git history at `133f50f` before this grid was launched and
+nothing in it was touched afterwards. The grid computed is the declared one,
+`grid=144x318 domain=[8,44]`, with dr=0.25, nt=318 and `bandLo`=12 all held,
+so the envelope ramp stays at [10,12] in the same physical place while the
+inner boundary moves 8 cells away from it.
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 8 --rout 44 --nr 144 --time 300 --tolerance 0.15 --verbose
+```
+
+**The declared risk did not materialise.** The torus core begins at r = 7.7, so
+the boundary at r = 8 sits just inside the core, and the rule made the grid
+void if any floor, repair or ceiling appeared there. The core holds 8,842 cells
+on this grid and reports `floors=0 repairs=0` in the closing audit and
+`core_floors=0 core_repairs=0 rho=0 W=0 sigma=0` at every one of the 24
+checkpoints. The retry at r = 9 was therefore not triggered, and the decision
+was taken by the launch script from the log, not by a later reading.
+
+**Point 1, guards. Every guard holds, so the grid is admissible and is read.**
+Maximum logarithmic residual 0.0418 / 0.0860 / 0.1676 against 0.25; `missing` =
+0 and 8 rings fitted out of 8 required in each band; relative ∇·B of 6.83e-13
+against 1e-12 as a maximum over the whole run; zero floors, repairs and
+ceilings in the core. `verdict=pass`.
+
+| | baseline, r_in=10, nr=136 | **D3, r_in=8, nr=144** |
+|---|---:|---:|
+| cells | 43,248 | **45,792** |
+| inner r=[13,15] median | 1.04805 | **1.02821** |
+| middle r=[16,18] median | 0.95427 | **0.97444** |
+| outer r=[19,21] median | 0.88184 | **0.91455** |
+| worst log residual, inner | 0.0597 | **0.0418** |
+| worst log residual, middle | 0.0890 | **0.0860** |
+| worst log residual, outer | 0.1637 | **0.1676** |
+| rings fitted / required | 8/8, 8/8, 8/8 | **8/8, 8/8, 8/8** |
+| relative ∇·B | 6.83e-13 | **6.83e-13** |
+| core floors / repairs | 0 / 0 | **0 / 0** |
+| ρ, W, σ ceilings | 0, 0, 0 | **0, 0, 0** |
+| `added_E/M0` | 8.79e-7 | **9.49e-7** |
+| `boundary_E/M0` | 4.24e-3 | **3.45e-3** |
+| seconds | 1,619 | **1,947** |
+| `--measure` verdict | pass | **pass** |
+
+The comparison is exact where it has to be: the predicted rate is **identical
+to the last printed digit at all 32 rings**, the ring radii are the same because
+dr is unchanged and r = 13.125 is a cell centre on both grids, and the fit
+window, the guards and the band definitions are untouched.
+
+#### The declared reading
+
+The declared primary quantity was the inner-band median, 1.0481 at
+nt=318/nr=136, with a threshold of 0.01. It reads **1.02821**, a move of
+**0.0198 towards 1**, twice the threshold. By the rule committed before the
+measurement: **the boundary at r = 10 contaminates the inner band, the exact
+mirror of Run 1, and the cure is a domain change.** Candidate (b) of the three
+is a material contributor and is not exonerated.
+
+#### A confound the declared rule did not foresee, and what it does and does not spoil
+
+D3 was declared as one change. It is not one change. The time step is set by
+the CFL bound `0.4 / (s_r/dr + s_θ/dθ)`, in which the angular term is evaluated
+at the **innermost** radius, so moving r_in from 10 to 8 necessarily shortens
+the time step as well as moving the boundary. This was not noticed when the
+plan was declared, and it is recorded here as a flaw of the plan and not of the
+measurement. The test does not report dt or the step count, so the factor is
+not measured; the wall clock puts the extra work at about 14 % beyond the 6 %
+that the extra cells explain, which is consistent with a time step 10 to 20 %
+shorter.
+
+The inner-band reading above survives it, for two reasons that are independent
+of the exact factor.
+
+**First, a bound, ring by ring.** Assume only that the discretisation error of
+the measured ratio at a fixed ring is monotone in dθ and in dt separately. The
+step from nt=318 to nt=530 refines dθ by 1.667 **and** dt by the same 1.667,
+while D3 refines dθ not at all and dt by at most 1.25. The pure-mesh part of
+D3's shift therefore has the same sign as the nt=318 to nt=530 shift at that
+ring and no larger a magnitude. At r=13.125 that bound is **[0, +0.008]**,
+and the shift actually observed is **-0.0918**. The four innermost rings of the
+band read
+
+| r | 13.125 | 13.375 | 13.625 | 13.875 |
+|---|---:|---:|---:|---:|
+| ratio at r_in=10 | 1.0677 | 1.0659 | 1.0561 | 1.0578 |
+| ratio at r_in=8 | **0.9759** | **0.9926** | **1.0070** | **1.0210** |
+| D3 shift | -0.0918 | -0.0732 | -0.0491 | -0.0368 |
+| mesh bound, from the nt step | +0.008 | +0.009 | +0.002 | +0.013 |
+
+so in the inner half of the band the shift is large, negative, and of the
+**opposite sign** to anything mesh refinement produces there. No time step can
+account for it.
+
+**Second, the fit quality, which refinement could not improve and the boundary
+move did.** The inner band's worst logarithmic residual is flat across the
+three refinements of the nt sequence, 0.0597, 0.0653, 0.0647 — three
+refinements of dθ and dt together bought nothing. Moving the boundary takes it
+to **0.0418**, 30 % better, at the coarsest of the three meshes. That is what
+removing a contaminant does to a single-mode fit, and it rests on no assumption
+at all.
+
+**What the bound then says about the other two bands.** Applied at all 32
+rings, it leaves a mesh-irreducible part of the shift that is confined to the
+inside of the domain and vanishes identically over its outer half:
+
+| r | 13.125 | 13.625 | 14.125 | 14.375 | 14.875 | 15.375 | 16.125 | 16.625 | 16.875 and beyond |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| D3 shift | -0.0918 | -0.0491 | -0.0046 | +0.0074 | +0.0354 | +0.0500 | +0.0372 | +0.0309 | +0.012 to +0.038 |
+| mesh bound | +0.008 | +0.002 | +0.013 | +0.014 | +0.016 | +0.023 | +0.026 | +0.028 | +0.026 to +0.095 |
+| irreducible | **-0.0918** | **-0.0491** | **-0.0046** | 0 | **+0.0189** | **+0.0266** | **+0.0113** | **+0.0033** | **0, all 16 rings** |
+
+So the part of D3's shift that no refinement of this mesh can produce is large
+and negative at the inner edge, crosses zero near r = 14.4, is positive at the
+2 to 3 % level between r = 14.6 and r = 16.6, and is **exactly zero from
+r = 16.875 outwards, at every one of the sixteen remaining rings**. The outer
+band's whole +0.0327 shift and five of the middle band's eight rings are
+accounted for by the shortened time step alone.
+
+That is the signature of an effect anchored at the moved boundary and dying out
+about 27 cells away from it, and it is **not** a monotone decay: it changes
+sign. No model of that sign change is proposed here.
+
+For criterion A's own band it means the contamination reaches only its three
+innermost rings, at +1.1 %, +0.6 % and +0.3 %, and that the +0.0202 move of its
+median is mostly the time step. That is a weaker statement than the raw move
+would suggest, and it is the one the data supports.
+
+#### Verdict
+
+**The inner radial boundary at r = 10 contaminates the inner band. Candidate
+(b) is a material contributor, it is not exonerated, and the cure is a domain
+change**, by the threshold declared at `133f50f` and by two pieces of evidence
+the confound cannot touch: a shift of the opposite sign to any refinement of
+this mesh at the four innermost rings, and a fit quality that three refinements
+of the nt sequence could not improve and that moving the boundary improved by
+30 %.
+
+Nothing about the middle or the outer band is attributed to the boundary, and
+candidates (a), the envelope ramp, and (c), dr=0.25, are untouched by this run.
+
+#### What the profile now looks like
+
+With the boundary at r = 8 the signed excess is no longer a single decline. It
+starts **below** the prediction at the inner edge, rises to a maximum near
+r = 14.4, and then falls:
+
+| r | 13.125 | 13.625 | 14.375 | 15.375 | 16.125 | 17.375 | 18.875 | 20.875 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| excess at r_in=8 | -2.41 % | +0.70 % | **+4.24 %** | +2.56 % | -0.76 % | -3.17 % | -3.49 % | -12.12 % |
+| excess at r_in=10 | +6.77 % | +5.61 % | +3.50 % | -2.45 % | -4.48 % | -4.52 % | -5.96 % | -15.95 % |
+
+Two things follow, and they are observations, not declared readings.
+
+The reframed question D1 left — **why is the uncorrected profile positive
+inside r = 15** — is answered in part: because of the boundary at r = 10. Move
+it and the inner edge drops from +6.8 % to -2.4 %.
+
+What replaces it is a new question of the same kind: the profile now carries a
+**hump peaking at +4.2 % near r = 14.4**, which the previous profile hid under
+its own decline. Nothing in the setup is anchored at r = 14.4, and the ramp at
+[10,12] has not moved. The hump sits inside the very interval where the
+mesh-irreducible part of the shift is still non-zero and changes sign, so part
+of its shape is the boundary move's own doing and it is not yet a clean feature
+of a clean domain. Confirming it needs a second grid at r_in=8. That hump is
+what D4 would test, and it is not tested here.
+
+#### What D3 does not settle
+
+* **Candidate (a), the envelope ramp, is untouched**, and D4 is now feasible:
+  it needs the boundary at r ≤ 9 for `bandLo`=11 to keep the field vanishing
+  inside the domain, and this run shows r = 8 is admissible.
+* **Candidate (c), dr=0.25, is untouched**, that being D2.
+* **No convergence sequence exists on [8, 44].** This is one grid. Whether the
+  limit of the middle band depends on the domain is open, and settling it needs
+  three admissible grids at r_in=8, declared in advance as the [10,44] sequence
+  was. Criterion A's band, gate, guards and verdict are the ones committed at
+  `6218c2d`, on the domain they were declared on, and this diagnostic does not
+  touch them.
+* **The test should report dt and the step count.** It does not, which is why
+  the confound above can only be bounded and not measured. That is an
+  output-only change and it is recorded here as owed.
+* `boundary_E/M0` falls from 4.24e-3 to 3.45e-3 when the boundary moves. It has
+  no pre-declared threshold and stays a recorded diagnostic, read neither as a
+  pass nor as a failure.
+* **The dB/dv systematic is untouched**, as is the absence of a guard on the
+  spread of the ratios inside a band, and the monotone drift inside the outer
+  band, which at r_in=8 still runs from 0.9484 at r=19.125 to 0.8789 at
+  r=20.875.
+
 ### The div B guard, corrected and re-declared before any grid is read against it
 
 D2 refines dr, and it is the first run of this whole study to do so: every grid
