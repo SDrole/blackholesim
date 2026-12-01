@@ -2987,6 +2987,203 @@ the cost of asking: at dr=0.0625 on [8,44] the per-cell divergence no longer
 fits inside its bound, so this domain cannot simply be refined further. Nothing
 is launched, no bound is relaxed, and the next step is not chosen here.
 
+### The obstacle re-diagnosed: every band degrades, and both guards are maxima
+
+D6 left two anomalies on the table: the per-cell divergence falls from D4 to D5
+and then rises by three quarters from D5 to D6, while the global-scale form
+stays flat, and the fit of the outer band degrades under every refinement of
+dr. This section settles what the existing logs can settle about both, before
+anything else is declared. No median, ratio, criterion error or crest of D5 or
+of D6 is used; the quantities below are guard scalars, mesh quantities, the
+per-sample invariant lines, and the parameters of the setup itself.
+
+#### Where the divergence peak cannot be, from the measure and the setup alone
+
+* **Not at either radial boundary.** The field envelope is
+  `smoothstep(r, bandLo-2, bandLo) × (1 - smoothstep(r, bandHi, bandHi+2))`, so
+  with bandLo=12 and bandHi=24 the field is **exactly zero** for r ≤ 10 and for
+  r ≥ 26. The relative measure skips any corner whose field scale is zero, and
+  skips in addition any corner below 1e-3 of the peak cell scale. The peak
+  therefore lies strictly inside **r ∈ (10, 26)**, which is 2 M from the inner
+  boundary at r=8 and 18 M from the outer boundary at r=44.
+* **Not near a pole, because there is no pole in the domain.** The wedge is
+  θ ∈ [π/2 ± 0.7]; `northAxis_` and `southAxis_` are both false, so neither
+  axis is a boundary of this grid. The θ boundaries are ordinary ones at 0.7 rad
+  from the equator, and the field vanishes there too: the latitude taper is
+  `smoothstep(ρ, 0.03, 0.12)` on the analytic density, so the atmosphere is
+  field free by construction, 22,340 of D5's 91,584 cells.
+* **Not caused directly by floors or repairs.** `recover()` writes back only
+  indices 0 to 4 of the state, `for(int d=0;d<5;++d) states[i][d]=next[d];`,
+  and its own comment is explicit: fixed D, S, B, only the energy equation is
+  repaired. **B is never touched by the limiter.** One indirect route survives,
+  since S is rewritten and feeds the induction flux at the next step, but the
+  core records **zero floors and zero repairs** on all three grids and the
+  atmosphere, which carries the bulk of the activity, has no field. The only
+  overlap between limiter activity and field-bearing cells is the surface shell.
+* **And the floor budget does not follow the divergence.** Over the last
+  quarter `added_E/M0` grows by 1.10 to 1.20 while the per-cell divergence grows
+  by 1.45 to 3.33. Over the third quarter the floor budget grew by 2.26 to 2.83.
+  Floor activity **decelerates** while the divergence runs away.
+
+#### What the logs do localise is the time, not the place
+
+The `@invariant` lines carry the running maximum at each of the 24 samples.
+
+| | t=150 | t=225 | t=300 | last quarter |
+|---|---:|---:|---:|---:|
+| D4, dr=0.25 | 4.456e-12 | 5.911e-12 | 8.555e-12 | **×1.45** |
+| D5, dr=0.125 | 3.507e-12 | 3.986e-12 | 7.769e-12 | **×1.95** |
+| D6, dr=0.0625 | 3.946e-12 | 4.082e-12 | 1.359e-11 | **×3.33** |
+
+**At t=225 D5 and D6 agree to 2 %**, 3.986e-12 against 4.082e-12. The whole dr
+dependence of this guard is created in the **final 75 M**. That is the sharpest
+localisation the logs permit and it is temporal. In space they permit none:
+`peakCellRelative_` is a running maximum over every corner and every step and
+**no index is recorded anywhere**, and these runs wrote no snapshot.
+
+#### The outer band is the only band whose fit window reaches that interval
+
+The fit window is the gain in [e^0.6, e^3.0]. Taking s from `s_pred*t_end` ring
+by ring on D6's mesh:
+
+| band | window | beyond t=225 | late samples |
+|---|---|---:|---:|
+| inner [13,15] | [38, 190] M | **0 %** | 0 |
+| gap (15,16) | [45, 224] M | 1 % | 0 |
+| middle [16,18] | [52, 261] M | 17 % | 2 |
+| gap (18,19) | [60, 297] M | 30 % | 5 |
+| outer [19,21] | [69, 300] M | **32 %** | 6 |
+
+The outer band's gain tops out near e^2.4 to e^2.9, below the e^3.0 that would
+close its window, so it is fitted to t_end while the inner band's window shuts
+at 190 M. The ordering of the three bands' guard residuals follows this ordering
+of exposure on all three grids.
+
+#### The observation that refutes the temporal coincidence as a cause
+
+| | inner | middle | outer |
+|---|---:|---:|---:|
+| D4, dr=0.25 | 0.0551664 | 0.102554 | 0.205030 |
+| D5, dr=0.125 | 0.0783128 | 0.112548 | 0.251687 |
+| D6, dr=0.0625 | 0.143588 | 0.192232 | 0.388742 |
+| **D4 → D6** | **×2.60** | ×1.87 | ×1.90 |
+
+**Every band degrades under refinement of dr, and the band that degrades most is
+the inner one, whose exposure to the late phase is exactly zero.** The late
+divergence runaway therefore cannot be the cause of the fit degradation under dr
+refinement. The obstacle was misnamed in the previous section: it is not that
+the outer band degrades, it is that **all three bands degrade in roughly the
+same proportion and the outer band is merely the one nearest its bound**.
+
+#### The common cause that remains, and why it is not settled
+
+The likeliest common cause is not that either anomaly feeds the other. It is
+that **both guarded quantities are maxima whose number of samples grows as
+1/dr**. The residual guard is a maximum over the rings of a band, 8 of them at
+dr=0.25 and 32 at dr=0.0625. The divergence guard is a maximum over corners,
+four times as many at each halving, with a running maximum over time on top. A
+maximum over N draws from one fixed distribution grows with N without anything
+physical degrading at all.
+
+The previous section had already measured half of this without naming it: **the
+median residual rises by 5.5 % while the maximum rises by 22.8 %**, which is the
+signature of a lengthening tail rather than a shifting distribution.
+
+What weakens it, recorded here rather than left out: subsampling D5's outer band
+back to D4's 8 rings still gave a maximum of 0.2517 in one phase, so the breach
+survives the ring count in one phase out of two. The hypothesis is the best one
+available and it is **not established**. For the divergence it cannot even be
+tested with the logs in hand, which report a maximum and never a distribution.
+
+### D7 — declared before being launched
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 8 --rout 44 --nr 288 --time 300 --tolerance 0.15 --verbose
+```
+
+**Exactly D5's command on exactly D5's grid**, dr=0.125, with the divergence
+instrumented. Refining dr further is excluded: D6 showed what it costs and this
+run exists to understand that cost, not to repeat it.
+
+Two additions, both **output only**, to be verified before launch by the
+protocol used for the time-step accounting: five configurations identical
+character for character apart from the new lines, and CTest 20 of 20.
+
+1. At each invariant sample, **the position of the corner holding the running
+   maximum**: its radius, colatitude, proper height, the analytic density there,
+   the region of the audit's own split (core, surface, atmosphere), and whether
+   it falls inside a ramp of the field envelope.
+2. At each invariant sample, the **quantiles** of the per-corner relative
+   divergence over the corners the measure admits: median, 90th, 99th, 99.9th
+   percentile, and the maximum, with the number of admitted corners.
+
+**The enforced bound stays the maximum at 1.0e-11, unchanged.** Reporting
+quantiles beside it is not relaxing it, and no band is narrowed, no run
+shortened and no fit window touched.
+
+Choosing D5's grid is not incidental: it is **reproducible bit for bit**, which
+gives this run a built-in counter-test.
+
+#### The reading rule, fixed here so no freedom is left afterwards
+
+**Identity control, first.** The 24 values of `div_cell_relative`, the `dt_cfl`
+and `steps` line, the three `worst_log_residual` values and every `fit` line
+must be **identical to D5's, character for character**. If a single one differs,
+the instrumentation changed the arithmetic: **D7 is void, nothing whatever is
+read**, and the instrumentation is corrected before anything else is run. This
+is the counter-test that must fail if the change is not output only.
+
+**Inherited discipline.** D7 reproduces D5 exactly, so **D7's medians are D5's
+medians, which are void and unread**. No median, no ratio, no criterion error
+and no crest of this grid is read, whatever the outcome; the branches of
+`fd744c5` are not evaluated on it and no reading of criterion A is taken from
+it. The residual guard will breach at 0.251687 exactly as D5's did: expected,
+declared, and without effect on the two readings below. **Every other guard
+remains a veto on those readings**: if the per-cell ∇·B exceeds 1.0e-11, or a
+mass or energy residual exceeds 1e-10, or any floor, repair or ceiling appears
+in the core, or any band reports `missing` > 0, then nothing is read.
+
+**Question 1 — where.** Let (r\*, θ\*) be the position of the running maximum at
+t=300, and ρ\* the analytic density there.
+
+* **A — envelope edge.** r\* < 12.0 or r\* > 24.0. The peak sits in a ramp of the
+  confinement envelope, not in the measured bands; there is no spatial
+  co-location with any band; and the response is to resolve or widen the ramps,
+  declared separately when it comes. No bound is relaxed.
+* **B — in the band, outside the full-strength field.** 12.0 ≤ r\* ≤ 24.0 and
+  ρ\* < 0.12. The peak sits on the latitude taper, where limiter activity and
+  field coexist, so the indirect route through S becomes the leading candidate
+  and the next test is a floor counter per region and per step, declared
+  separately.
+* **C — in the full-strength field.** 12.0 ≤ r\* ≤ 24.0 and ρ\* ≥ 0.12. Record
+  r\*: **if it lies in [19,21]** the spatial co-location with the worst band is
+  established, and if it does not, the coincidence with that band is temporal
+  only.
+* **D — the envelope argument is wrong.** r\* ≤ 10 or r\* ≥ 26, which the measure
+  is supposed to make impossible. The diagnosis of this section is rewritten
+  before anything else is run.
+
+**Question 2 — a tail, or the whole distribution.** Between t=225 and t=300,
+within this one run:
+
+* **E — tail event.** The maximum rises by **1.5× or more** while the 99th
+  percentile rises by **1.2× or less**. The runaway is a few corners, the guard
+  is sampling an extreme, and the dr dependence of the maximum is consistent
+  with extreme-value inflation.
+* **F — whole-distribution drift.** The median, the 90th and the 99th
+  percentiles **all** rise by 1.5× or more, and in the same proportion as the
+  maximum to within 30 %. This is a global loss of cancellation and
+  extreme-value inflation is excluded as the explanation.
+* **G — neither.** Any other combination: recorded as such, no attribution made,
+  and the single-mechanism picture of this section is wrong.
+
+#### Cost
+
+D5 was timed at **4,561.69 s, 1 h 16 min** at ten threads, and D7 is the same
+grid for the same duration. Sorting 91,584 doubles 24 times is a matter of
+milliseconds. The rebuild and the identity pass over the five short
+configurations add about five minutes.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
