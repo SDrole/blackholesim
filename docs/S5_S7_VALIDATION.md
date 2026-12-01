@@ -4012,6 +4012,205 @@ not tested by either question and is not claimed here. Testing it needs a
 declaration that measures transport, not coincidence, and that declaration must
 be written before anything else is run.
 
+### D10 — declared before being launched: is the divergence growth accumulated round-off?
+
+Every step of D1 to D9 has treated the per-cell normalised ∇·B as a guard and
+never asked what produces it. Constrained transport holds ∇·B at zero
+identically in exact arithmetic, so whatever the guard measures is a floating
+point residue. The question this declaration opens is whether that residue is
+**accumulated round-off**, which is unavoidable and whose magnitude is set by
+the machine epsilon and the number of steps, or a **systematic discretisation
+defect**, which would be a real fault. The two have opposite consequences for
+the guard, so the question has to be settled before the guard's margin can be
+interpreted at all.
+
+#### What the committed logs already say, with no new run
+
+The published runs supply two grids. D4 and D8 are the same run, `nr=144`,
+`dr=0.25`, 21,816 steps; D5, D7 and D9 are the same run, `nr=288`, `dr=0.125`,
+24,960 steps. D6 is void by its own rule and nothing of it is read here. Fitting
+`div ~ N^p` to the 24 `@div_quantiles` samples against the step number N gives:
+
+| | q50 | q90 | q99 | q999 | max |
+|---|---|---|---|---|---|
+| grid A, p | +0.455 | +0.442 | +0.203 | +0.332 | +0.443 |
+| grid A, R² | 0.993 | 0.946 | 0.781 | 0.787 | 0.863 |
+| grid B, p | +0.377 | +0.288 | +0.136 | +0.289 | +0.366 |
+| grid B, R² | 0.995 | 0.841 | 0.606 | 0.845 | 0.736 |
+
+The median is the only quantile the fit describes well, at R² ≥ 0.993 on both
+grids, and it gives an exponent near one half. Taking instead the 23 local
+log-log slopes between consecutive samples, which assumes no global power law at
+all, the median's slope averages **0.441 ± 0.039** on grid A and
+**0.406 ± 0.043** on grid B, scattering over the whole run with no trend: within
+1.5 and 2.2 standard errors of the 0.5 a random walk of independent per-step
+round-off would give. A coherent accumulation would give 1.0 and is excluded by
+these numbers.
+
+An earlier fit of the **per-step instantaneous maximum** over the second half of
+each run returned p = 0.95 and p = 1.14, which would have looked like coherent
+accumulation. That fit is not used: the instantaneous maximum is an extreme of
+about 40,000 to 76,000 corners and jumps by factors between neighbouring steps,
+and the quantile samples above show the body of the distribution keeping a
+constant slope of about 0.42 through the same window. The late steepening is in
+the extreme, not in the process.
+
+The two grids agree far more closely than their difference in mesh would
+suggest. At the same physical time t = 300, with the admitted corner count
+rising by a factor 1.938:
+
+| | q50 | q90 | q99 | q999 | max | corners |
+|---|---|---|---|---|---|---|
+| grid A | 5.3639e-15 | 2.2988e-14 | 2.0266e-13 | 3.2849e-12 | 8.5323e-12 | 39,445 |
+| grid B | 5.2402e-15 | 2.2084e-14 | 2.1016e-13 | 3.5797e-12 | 7.7689e-12 | 76,444 |
+| B/A | 0.977 | 0.961 | 1.037 | 1.090 | 0.911 | 1.938 |
+
+Halving `dr` leaves the whole distribution of the normalised per-corner
+divergence within 9 % of itself, and lowers the maximum by 9 % while doubling
+the number of draws. This is what a quantity set by round-off per step and
+normalised by the local field would do, and it is not what a mesh-driven
+truncation defect would do, since that scales with a power of `dr`.
+
+The magnitudes are of the right order. With ε = 2.2204e-16:
+
+| | ε√N | measured q50 | ratio | εN | measured max | ratio |
+|---|---|---|---|---|---|---|
+| grid A | 3.28e-14 | 5.364e-15 | 0.164 | 4.844e-12 | 8.532e-12 | 1.761 |
+| grid B | 3.51e-14 | 5.240e-15 | 0.149 | 5.542e-12 | 7.769e-12 | 1.402 |
+
+The median sits about a sixth of ε√N, the maximum about 1.4 to 1.8 times εN.
+Both are the order round-off predicts, and the second is the number that matters
+for the guard: **the guard is comparing a quantity of order εN against a fixed
+bound of 1.0e-11, and εN reaches 1.0e-11 at about N = 45,000 steps.**
+
+#### What those logs cannot settle, and why a new run is needed
+
+Three things block a conclusion. First, the two grids differ by only 14 % in
+step count, because E1 recorded that halving `dr` did not halve `dt`: N = 21,816
+against 24,960. Separating a dependence on N from a dependence on `dr` across
+two points that close is not possible. Second, agreement in magnitude is
+necessary for round-off but not sufficient: a systematic defect whose size
+happens to track the field normalisation would look the same. Third, and
+decisively, nothing above distinguishes a *realisation* of a random process from
+a *deterministic* function of the solution. That is the discriminating property,
+and a short run can test it directly.
+
+#### The test, which changes no line of code
+
+Round-off is seeded by the last bits of the data. A perturbation applied at the
+level of those bits re-randomises the whole subsequent round-off pattern while
+leaving the physical problem identical to fifteen digits. The torus is in the
+**linear** MRI regime over the window tested, so such a perturbation is
+amplified only by the mode's own gain and stays far below any physical scale: it
+cannot decorrelate the solution. Therefore:
+
+- if the divergence field is accumulated round-off, the two runs are two
+  independent realisations of the same process — the distribution of the
+  residue is reproduced, the particular corner that holds the maximum is not;
+- if it is a systematic defect, the defect is a function of a solution that has
+  not changed, so both the location and the value of the peak are reproduced to
+  many digits.
+
+The perturbation is applied **through an existing option, with no code change at
+all**: the MRI seed amplitude is moved from `3e-06` to `3.000000000000003e-06`.
+Those are two distinct doubles 7 ULPs apart, a relative separation of 9.88e-16.
+The seeded radial velocity and radial field have zero background in this setup,
+so the change survives into the state rather than being lost when added to a
+larger number; that this happened is checked by a premise guard below rather
+than assumed. No bound is touched, no tolerance is widened, nothing is removed
+from the physics, and the binary is the one already built at `8e3a91c`.
+
+The configuration is the smallest that keeps the production regime. The measured
+rings always span r ∈ [13, 21], and the seeded state must be the exact channel
+eigenvector there, so the field envelope has to be at full strength across that
+whole span; with the option constraint `rOut > rIn + 10` this forces
+r ∈ [11, 23] with `bandlo 13 bandhi 21`. The mesh keeps `dr = 0.25`, equal to
+grid A's, and `dtheta = 0.00440252`, equal to **both** production grids':
+
+```
+OMP_NUM_THREADS=10 grmhd_s7_mri_torus --rin 11 --rout 23 --nr 48 --nt 318 \
+    --time 50 --bandlo 13 --bandhi 21 --verbose --seed <S>
+```
+
+run twice, with `<S>` = `3e-06` for run P0 and `3.000000000000003e-06` for run
+P1, and nothing else different.
+
+**Declared scope limit.** t = 50 reaches a gain of about e^0.9, so D10 probes the
+early linear phase only. It can say what the residue *is* in that phase; it
+cannot speak to the late-time steepening of the extreme that grid A and grid B
+show after t ≈ 250, and no claim about that will be made from it.
+
+#### The reading rule, fixed here so no freedom is left afterwards
+
+Quantities, all read from the two logs and from nothing else. `peak(k)` is the
+corner `i=,j=` on the `@div_peak` line of sample k, `max(k)` and `q50(k)` the
+corresponding fields of `@div_quantiles`, and `m` the final `div_cell_relative`
+of the audit.
+
+- **κ** = the fraction of the 24 samples at which `peak(k)` is the same corner
+  in P0 and in P1.
+- **δ** = |m(P1) − m(P0)| / m(P0).
+- **ρ** = |q50(24,P1) − q50(24,P0)| / q50(24,P0).
+- **p_s** = the mean of the 23 local log-log slopes of q50 against N in P0,
+  computed exactly as the two production grids were above.
+
+**Premise guards, tested before any branch and able to void the run.**
+
+1. If the two logs are identical once the wall-clock line is removed, the
+  perturbation was lost in rounding and never reached the state. Branch **V1**:
+  void, and the test must be redesigned with a perturbation that survives.
+2. If `max_gain` on any of the three bands differs between P0 and P1 by more
+  than 1e-6 relative, the solution itself decorrelated and the premise of the
+  test fails. Branch **V2**: void.
+3. If `max(24,P0)` or `q50(24,P0)` is zero, no ratio can be formed. Branch
+  **Z**: the configuration carries no divergence at all, which is recorded as a
+  finding in its own right and not as an inapplicability. No ratio is formed in
+  this case, and the branches below are not reached.
+
+**Branches, exclusive, every one named and none reached by default.**
+
+- **R** — κ ≤ 0.25 and ρ ≤ 0.05 and δ ≥ 0.05. The body of the distribution is
+  reproduced while the identity and the value of the peak are not. Reading: the
+  residue is a realisation of a process seeded at round-off, consistent with
+  accumulated round-off and inconsistent with a defect pinned to the solution.
+- **D** — κ ≥ 0.75 and δ ≤ 1e-6. Both the location and the value of the peak
+  survive a perturbation of the last bits. Reading: the residue is a
+  deterministic function of the discretisation, which is the signature of a
+  systematic defect, and criterion A's divergence guard is measuring that
+  defect.
+- **M** — κ ≥ 0.75 and δ > 1e-6. The corner is pinned but its value is not.
+  Reading: the location is set by the scheme while the magnitude is round-off;
+  both ingredients are present and neither hypothesis holds alone.
+- **W** — κ ≤ 0.25 and ρ > 0.05. The distribution itself moved by more than 5 %
+  under a perturbation of 1e-15. Reading: neither hypothesis predicts this, and
+  the quantity is not reproducible at the level the guard assumes.
+- **X** — anything else, in particular 0.25 < κ < 0.75. Reading: inconclusive,
+  recorded as such, no attribution and no second test invented afterwards.
+
+**Cross-check on representativeness, with its own declared window.** If
+p_s ∈ [0.30, 0.70], the small configuration accumulates as the two production
+grids do and the branch taken above transfers to them. If p_s falls outside that
+window, the small configuration is in a different regime, the branch is recorded
+for the small configuration only, and the transfer is not claimed. This
+cross-check cannot change which branch is taken; it can only limit where the
+branch applies.
+
+**What no branch may be used for.** Whatever D10 returns, the per-cell bound of
+1.0e-11 is not relaxed, no tolerance is widened, and no term is removed from the
+physics. Branch R would mean the guard is measuring an unavoidable residue whose
+size is predictable, which changes how its margin is *read* and what has to be
+reported alongside it; it would not make the bound negotiable.
+
+#### Cost
+
+A probe at t = 5 on this exact configuration, without `--verbose`, took 9.03 s
+for 288 steps. Scaling to t = 50 gives about 90 s, and the per-step verbose
+output cost nothing measurable in D9, so 90 to 130 s per run is declared, 180 to
+260 s for the pair, inside the five-minute budget. The D9 declaration
+overestimated its own cost by about 200 s by extrapolating linearly from a
+smaller grid, so this estimate is given as a range and is not a threshold on
+anything.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
