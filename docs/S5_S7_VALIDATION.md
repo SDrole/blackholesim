@@ -4843,6 +4843,110 @@ D11 measured 45.16, 83.98 and 159.10 s for `nt` = 212, 318 and 424, so about
 288 s for the three, each inside five minutes. The clean rebuild and CTest are
 additional and are not a run against the rule.
 
+### D12 — result: the initial field is divergence free to round-off, branch **R2**
+
+Three runs against the declaration at `f157626`, on D10's configuration with only
+`nt` varying: 41.49 s, 86.47 s and 155.25 s, each inside five minutes and within
+a few per cent of D11's own times for the same grids, so the shared corner table
+costs nothing measurable.
+
+#### The guards
+
+**G1 passed.** `max_gain` at `nt` = 318 reads **2.18871 / 1.8269 / 1.58762** on
+inner, middle and outer — identical to D10 P0 on every printed digit. Six digits
+bound the agreement at about 5e-6, which is what E6 requires be said rather than
+glossed; the guard was declared loose on purpose and catches only a gross error.
+
+**G2 passed.** `cmake --build build --clean-first` rebuilt all 78 targets and
+CTest returned **20 of 20** in 158.15 s. The only warning is the pre-existing
+C4456 on the shadowed `w`, unchanged from before the repair.
+
+**G3 not reached:** all three runs completed their audit.
+
+#### The quantities
+
+| `nt` | `d1` before | `d1` after | fall | `m` before | `m` after | fall |
+|---|---|---|---|---|---|---|
+| 212 | 4.66597e-13 | **6.32624e-16** | ×737.6 | 1.1846e-12 | 1.54005e-14 | ×76.9 |
+| 318 | 1.09649e-12 | **7.50346e-16** | ×1461.3 | 2.09072e-12 | 1.87127e-14 | ×111.7 |
+| 424 | 9.47586e-13 | **6.28485e-16** | ×1507.7 | 2.42434e-12 | 2.38384e-14 | ×101.7 |
+
+`d1`(318) = 7.50346e-16 ≤ 1e-14, and the exponent of `m` against dθ is
+**−0.6205** with R² = 0.9746, so |a| ≥ 0.5 and R1's second condition fails. R5
+needs a positive exponent and does not apply; R3, R4 and R0 are excluded by the
+value of `d1`. **Branch R2 is taken: the mechanism is demonstrated and is most
+of the effect, with a remainder that is named below and not explained away.**
+
+**The built-in divergence is now at the round-off floor, and the 1/dθ scaling of
+it is gone.** The three `d1` values are 6.33e-16, 7.50e-16 and 6.28e-16 — about
+3 ε each, with no trend whatever: fitted against dθ they give an exponent of
+−0.0188 at R² = 0.0042, which is no dependence at all. Before the repair the
+same three were 4.67e-13, 1.10e-12 and 9.48e-13. The initial field is
+divergence free to machine round-off by construction, which is what the repair
+had to achieve.
+
+This also closes H1's arithmetic, which D11 could only leave open. The
+declaration predicted, from the mesh and the code alone and before the repair
+was written, that the error would enter a face field with relative weight
+δθ/dθ. Removing a 4.4e-16 coordinate inconsistency removed a 1.1e-12 divergence
+and left 7.5e-16: that is the predicted mechanism, at the predicted size, with
+the predicted dθ dependence destroyed along with it.
+
+#### The remainder, named
+
+`m`, the running maximum over the whole run, falls by only 77 to 112 and keeps a
+dθ exponent of −0.6205. It now sits at 1.5e-14 to 2.4e-14, which is **400 to 700
+times below the 1.0e-11 bound** instead of consuming 12 to 24 % of it. The
+remainder is therefore small, but it is still there and still worsens under θ
+refinement, and it is a **different object** from what D10 and D11 studied:
+
+| `nt` | peak r | peak θ | ρ | region | envelope | `set_t` |
+|---|---|---|---|---|---|---|
+| 212 | 15.25 | 1.69627 | 0.7159 | core | 1 | 47.69 |
+| 318 | 12 | 0.989664 | 0 | atmosphere | 0.5, inner ramp | 49.23 |
+| 424 | 20.5 | 1.49155 | 0.32599 | core | 1 | 43.57 |
+
+Not one of the three is in the taper window, where 168 of 168 samples sat
+before. Two are in the **core** at ρ = 0.72 and 0.33, one is in a field-free
+atmosphere corner on the inner radial ramp. `set_t` no longer tracks `t`, so the
+maximum is set once late and not continuously beaten: the corner is no longer
+growing monotonically and no longer pinned. The pinned, monotone, deterministic
+feature D10 characterised **no longer exists**. What remains is a wandering
+maximum of the evolution's own round-off, and D11's hypotheses say nothing about
+it. Any claim about it needs its own declaration.
+
+#### What this changes and what it does not
+
+The per-cell bound stays at 1.0e-11, as the declaration fixed in advance. The
+guard's margin is no longer consumed by a construction defect, and the
+reporting obligation D10 imposed is now cheap to meet: the guard reads 1.9e-14
+with its corner in the core, not 7.8e-12 at a fixed growing corner in the taper.
+E3's record that radial refinement is not monotone, and D11's A3 that θ
+refinement makes things worse, were both measurements of the defect repaired
+here; neither is retracted as a record, and whether either survives on the
+repaired code is unmeasured on the production grids.
+
+**Past runs are not reproducible with this binary**, as declared: taking both
+spacings from the grid moves every cell centre by up to a relative 2e-16. D1 to
+D11 stand as records of the code they ran on, and their command lines no longer
+reproduce their numbers bit for bit.
+
+#### What the repair cannot do: the outer band
+
+It cannot touch it, and the reason is quantitative rather than cautious. The
+repair alters the initial field by a relative 1e-13 at most. The MRI gain over
+these windows is at most about 20, so the solution changes by at most 1e-11
+relative. The outer band fails by a **fit residual of 0.251687 against 0.25** —
+a 25 % quantity. Twelve orders of magnitude separate the perturbation from the
+thing that would have to move. G1 is the direct evidence: all three band gains
+are unchanged on every printed digit, and a quantity that does not move at 1e-6
+does not move at 0.25.
+
+D11's T3 had already decoupled the two by measurement, taking branch C2 on both
+grids with the control at +0.86 and +0.90 against −0.46 and −0.56. The repair
+removes the divergence defect; the outer band is untouched and stands exactly
+where D9 left it.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
