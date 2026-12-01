@@ -593,8 +593,12 @@ void limiterStep(const ModeTorus& setup, const FiniteVolumeMHD& run,
                  std::vector<double>& prevLimiterMom, std::vector<double>& prevRepairMom) {
     long long df[3] = {0, 0, 0}, dq[3] = {0, 0, 0};
     double dS[3] = {0, 0, 0}, rS[3] = {0, 0, 0};
-    long long topFloors = 0;
-    int topI = -1, topJ = -1;
+    // One argmax per region instead of the surface alone. E5 of
+    // docs/S5_S7_VALIDATION.md records why: the surface was instrumented
+    // because D7 pointed there, and the atmosphere, which rewrites two orders
+    // of magnitude more momentum, had no position recorded at all.
+    long long topFloors[3] = {0, 0, 0};
+    int topI[3] = {-1, -1, -1}, topJ[3] = {-1, -1, -1};
     for (int j = 0; j < setup.g.nt; ++j) for (int i = 0; i < setup.g.nr; ++i) {
         const int k = j * setup.g.nr + i;
         const auto& e = run.thermalCounts(i, j);
@@ -611,10 +615,11 @@ void limiterStep(const ModeTorus& setup, const FiniteVolumeMHD& run,
         dq[z] += q;
         dS[z] += m;
         rS[z] += w;
-        // The cell carrying the most floors of this step in the surface region,
-        // which is where D7 placed the divergence peak. Ties keep the lowest
-        // index, which is the order this loop visits them in.
-        if (z == 1 && f > topFloors) {topFloors = f; topI = i; topJ = j;}
+        // The cell carrying the most floors of this step in its own region.
+        // Ties keep the lowest index, which is the order this loop visits them
+        // in, and the comparison is the one the surface-only version made, so
+        // the surface fields below are unchanged.
+        if (f > topFloors[z]) {topFloors[z] = f; topI[z] = i; topJ[z] = j;}
     }
     const int di = run.cellRelativeNowI(), dj = run.cellRelativeNowJ();
     // The divergence sits on a corner and the floors in a cell centre, so the
@@ -624,23 +629,47 @@ void limiterStep(const ModeTorus& setup, const FiniteVolumeMHD& run,
     // the whole obstacle is about.
     const double divR = di >= 0 ? setup.g.rmin + di * setup.dr : -1;
     const double divTh = dj >= 0 ? setup.g.tmin + dj * setup.dth : -1;
-    const double topR = topI >= 0 ? setup.radius(topI) : -1;
-    const double topTh = topJ >= 0 ? setup.colatitude(topJ) : -1;
+    double topR[3], topTh[3];
+    for (int z = 0; z < 3; ++z) {
+        topR[z] = topI[z] >= 0 ? setup.radius(topI[z]) : -1;
+        topTh[z] = topJ[z] >= 0 ? setup.colatitude(topJ[z]) : -1;
+    }
     std::cout << "@limiter_step t=" << run.time() << " step=" << stepIndex
               << " core_f=" << df[0] << " core_r=" << dq[0]
               << " surf_f=" << df[1] << " surf_r=" << dq[1]
               << " atm_f=" << df[2] << " atm_r=" << dq[2]
               << " core_dS=" << dS[0] << " surf_dS=" << dS[1] << " atm_dS=" << dS[2]
               << " core_rdS=" << rS[0] << " surf_rdS=" << rS[1] << " atm_rdS=" << rS[2]
-              << " surf_top_r=" << topR << " surf_top_th=" << topTh
-              << " surf_top_f=" << topFloors
+              << " surf_top_r=" << topR[1] << " surf_top_th=" << topTh[1]
+              << " surf_top_f=" << topFloors[1]
               << " div_now=" << run.cellRelativeDivergenceNow()
               << " div_r=" << divR << " div_th=" << divTh;
-    if (topI >= 0 && di >= 0 && dj >= 0)
-        std::cout << " d_r=" << std::abs(topR - divR) << " d_th=" << std::abs(topTh - divTh);
+    if (topI[1] >= 0 && di >= 0 && dj >= 0)
+        std::cout << " d_r=" << std::abs(topR[1] - divR)
+                  << " d_th=" << std::abs(topTh[1] - divTh);
     else
         std::cout << " d_r=-1 d_th=-1";
     std::cout << '\n';
+    // A second line rather than more fields on the first, so that the line type
+    // above stays byte for byte what it was and the five-configuration protocol
+    // keeps its exact meaning: every line that existed before is identical, and
+    // the only change is an added line type. The surface fields are therefore
+    // deliberately duplicated here, so that all three regions can be read the
+    // same way by one rule.
+    std::cout << "@limiter_pos t=" << run.time() << " step=" << stepIndex;
+    for (int z = 0; z < 3; ++z) {
+        const bool have = topI[z] >= 0 && topJ[z] >= 0;
+        const bool pair = have && di >= 0 && dj >= 0;
+        std::cout << ' ' << regionNames[z] << "_r=" << topR[z]
+                  << ' ' << regionNames[z] << "_th=" << topTh[z]
+                  << ' ' << regionNames[z] << "_f=" << topFloors[z]
+                  << ' ' << regionNames[z] << "_dr="
+                  << (pair ? std::abs(topR[z] - divR) : -1.0)
+                  << ' ' << regionNames[z] << "_dth="
+                  << (pair ? std::abs(topTh[z] - divTh) : -1.0);
+    }
+    std::cout << " div_r=" << divR << " div_th=" << divTh
+              << " div_now=" << run.cellRelativeDivergenceNow() << '\n';
 }
 
 void audit(const ModeTorus& setup, const FiniteVolumeMHD& run, double mass0,
