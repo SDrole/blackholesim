@@ -907,15 +907,24 @@ int run(const Options& opt) {
                   << " outer_error=" << outerError << "\n";
         if (opt.measure && !(middleError < opt.tolerance)) ok = false;
     }
-    if (opt.verbose) limiterExtent(setup, solver, opt.measureLo, opt.measureHi);
-    audit(setup, solver, m0, e0, counts0, divScale);
     // dt_cfl is the bound itself, fixed at construction by the geometry and
     // therefore constant through the run; dt_mean is the step actually taken,
     // shorter only because the last substep before each sample is clipped to
     // land on the sample time exactly.
+    //
+    // Printed BEFORE audit(), and that position is the point. audit() throws
+    // when a conservation or counter budget fails, so while this line stood
+    // after it, a grid that breached the divergence bound lost the very
+    // accounting needed to interpret it: D6 of docs/S5_S7_VALIDATION.md threw
+    // on that bound, and its time step is unconfirmed as a result. The step
+    // and the step count are properties of the geometry and of the loop that
+    // just ran, both settled before any budget is examined, so nothing about
+    // them depends on the audit passing.
     std::cout << "dt_cfl=" << solver.maxDt() << " steps=" << stepsTaken
               << " dt_mean=" << (stepsTaken ? solver.time() / double(stepsTaken) : 0.0)
               << "\n";
+    if (opt.verbose) limiterExtent(setup, solver, opt.measureLo, opt.measureHi);
+    audit(setup, solver, m0, e0, counts0, divScale);
     std::cout << "seconds=" << seconds << " verdict=" << (ok ? "pass" : "fail") << "\n";
     return ok ? 0 : 1;
 }
