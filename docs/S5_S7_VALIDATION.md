@@ -4703,6 +4703,146 @@ that is a measurement of the construction rather than of a run. D11 also says
 nothing about the outer band: C2 withdraws the only candidate it had, and the
 blocker stands exactly where D9 left it.
 
+### D12 — declared before being launched: the corner potentials are shared, and what that must do
+
+D11 left H1's location confirmed and its arithmetic undemonstrated. The
+arithmetic is now identified, by reading the code and the mesh rather than by
+running anything, and this declaration fixes what the repair must achieve before
+the repair is written.
+
+#### The mechanism, stated so that the rule can be falsified
+
+The initial field is built in `ModeTorus::at(r,θ)`, which is handed a cell centre
+by the solver and reconstructs that cell's four corner coordinates as
+`r ± .5·dr`, `θ ± .5·dth`. The divergence stencil is the exact algebraic adjoint
+of that construction: expanding the corner divergence over the four surrounding
+cells leaves the mixed difference of the potential with coefficients +1 and -1
+on each of the same four values, so it cancels identically in exact arithmetic.
+It does not cancel in floating point, for two reasons measured on D10's own
+grid.
+
+**The spacings disagree.** `ModeTorus::dth` is `2·halfWedge/nt` while the
+solver's `dy_` is `(g.tmax − g.tmin)/nt`, and those are different doubles:
+0.0044025157232704401414 against 0.0044025157232704410087, a relative gap of
+1.970e-16, because `(π/2 + 0.7) − (π/2 − 0.7)` does not round to `2 × 0.7`. The
+radial spacings happen to agree exactly, both being 0.25 on this grid.
+
+**The same corner is evaluated twice, differently.** A corner interior in θ is
+reached as the upper corner of one cell and the lower corner of the next, by two
+different floating-point expressions. On D10's grid **178 of the 319 θ corners
+receive two distinct doubles**, and the largest discrepancy of all 319 falls on
+**j = 261**, a relative gap of 4.397e-16 — the corner D10 found the divergence
+peak on.
+
+The amplification follows from the construction. A face field is a difference of
+two corner potentials divided by dθ, so a coordinate inconsistency δθ enters it
+with relative weight **δθ/dθ**. With δθ ≈ ε·θ ≈ 4.4e-16 and dθ = 4.4e-3 that is
+1.0e-13, and the taper band multiplies it further because |∂_θA| is largest
+there. Two predictions of D11 fall out without being fitted to it: the peak must
+sit where the taper is in transition, which is branch B1; and the relative
+divergence must scale as **1/dθ**, which is the −1.0573 of branch A3.
+
+#### The repair
+
+Three changes, and nothing else.
+
+1. `ModeTorus::dr` and `dth` are taken from `g` itself, as `(g.rmax − g.rmin)/nr`
+   and `(g.tmax − g.tmin)/nt`, the solver's own expressions, so the two meshes
+   share one corner lattice bit for bit.
+2. The potential is evaluated **once per corner** into a shared
+   `(nr+1) × (nt+1)` table on that lattice, including the latitude taper exactly
+   as it is.
+3. `at(r,θ)` recovers the cell indices when it is given one of the solver's cell
+   centres — tested by exact equality against the centre the solver builds — and
+   assembles the two radial face fields and the two θ face fields as single
+   differences of shared table entries, then averages each opposite pair to the
+   centre. Given any other point it falls back to the present per-point
+   evaluation unchanged, so the ring builder, the divergence scale and the seed
+   eigenvector check keep their current behaviour.
+
+**What is not touched:** the torus solution, the vector potential, the latitude
+taper and its window, the radial envelope, the seed, the eigenvector algebra,
+every bound and every tolerance. The repair changes only which floating-point
+value of a corner coordinate is used, and how many times it is computed.
+
+**A consequence to state in advance.** Change 1 moves every cell centre by up to
+a relative 2e-16. Numbers from past runs are therefore not bit-reproducible with
+the repaired binary, and the identity-control protocol of D8 to D10 does not
+apply to this change: it is not output-only and is not claimed to be. The
+verification below replaces it.
+
+#### The reading rule, with what is held fixed beside each quantity
+
+E7 requires naming what is held fixed while each quantity varies. Runs use
+D10's configuration exactly — `--rin 11 --rout 23 --nr 48 --time 50 --bandlo 13
+--bandhi 21 --verbose`, ten threads — with `nt` taking 212, 318 and 424, so that
+against D11's three runs **everything is held fixed except the repair itself**.
+
+Quantities, per `nt`: `d1` the first `div_now` of `@limiter_pos`, `dN` the last,
+`m` the audit's `div_cell_relative`, and the last `@div_peak`'s ρ, θ and region.
+Baselines are D11's and D10's numbers for the same `nt`, which are committed:
+`d1` = 4.66597e-13, 1.09649e-12, 9.47586e-13 and `m` = 1.1846e-12, 2.09072e-12,
+2.42434e-12 for `nt` = 212, 318, 424. `a` is the exponent of `m` against dθ
+fitted over the three, exactly as T1 fitted it.
+
+**Guards, able to void the result.**
+
+- **G1** — `max_gain` on all three bands at `nt` = 318 must agree with D10 P0's
+  2.18871, 1.8269 and 1.58762 on every printed digit. A change in a printed
+  digit means the repair moved the solution and not only its round-off, and the
+  result is void: branch **V**, and the repair is reverted rather than
+  reinterpreted. Six printed digits bound the agreement at about 5e-6, which E6
+  says to state rather than to pretend; a 1e-13 change in the initial field
+  cannot reach 5e-6 in a growth rate, so this guard is loose on purpose and
+  catches only a gross error.
+- **G2** — CTest must be 20 of 20 after `cmake --build build --clean-first`. Any
+  failure voids the result: branch **V**.
+- **G3** — if any of the three runs throws before its audit, its quantities do
+  not exist and branch **V0** is recorded for want of a point.
+
+**Branches, exclusive, none reached by default.**
+
+- **R1** — `d1`(318) ≤ 1e-14 **and** |a| < 0.5. The built-in divergence is at
+  the round-off floor and the 1/dθ scaling is gone. Reading: the mechanism above
+  is demonstrated and was the whole of the effect.
+- **R2** — `d1`(318) ≤ 1.09649e-13, that is a fall of at least ten, but one of
+  R1's two conditions fails. Reading: the mechanism is demonstrated and is most
+  of the effect, with a remainder that is named and not explained away.
+- **R3** — 1.09649e-13 < `d1`(318) ≤ 1.09649e-12. Reading: the mechanism is real
+  but minor, and H1's arithmetic is not demonstrated; the repair is kept only if
+  G1 and G2 pass, and the search continues.
+- **R4** — `d1`(318) > 1.09649e-12. Reading: the repair made it worse and is
+  reverted.
+- **R5** — `d1`(318) ≤ 1e-14 and |a| ≥ 0.5 with the fitted exponent now
+  **positive**, a ≥ 0.5. Reading: the floor is reached and what remains
+  converges under refinement, which is a stronger outcome than R1; recorded
+  separately so that R1 is not read as covering it.
+
+Zero and undefined cases, named: if `d1`(318) is exactly 0 the ratio to the
+baseline is undefined, and branch **R0** records that the initial divergence
+vanishes identically, which is a finding and not an inapplicability; no ratio is
+formed. If the fit of `a` has R² < 0.9 no exponent is quoted and the |a|
+conditions are read as failed rather than as satisfied.
+
+**Position, recorded without a branch.** The peak's ρ, θ and region are reported
+for each `nt`. The declaration makes no prediction about them: once the built-in
+error is removed the remaining peak is whatever the evolution produces, and
+D10 showed the evolution multiplies rather than creates. No branch turns on
+position, so nothing here can be read as confirming H1 a second time.
+
+#### What no branch may be used for
+
+The per-cell bound stays at 1.0e-11. R1, R2 or R5 would mean the guard's margin
+is no longer consumed by a construction defect; none of them licenses relaxing
+the bound, widening a tolerance, or removing a term. R3 and R4 revert or retain
+the repair on the evidence and change nothing else.
+
+#### Cost
+
+D11 measured 45.16, 83.98 and 159.10 s for `nt` = 212, 318 and 424, so about
+288 s for the three, each inside five minutes. The clean rebuild and CTest are
+additional and are not a run against the rule.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
