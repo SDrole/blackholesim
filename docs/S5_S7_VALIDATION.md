@@ -2710,6 +2710,167 @@ of this document, and the reasoning and the numbers live there.
   guards and its verdict are the ones committed at `6218c2d`, measured on the
   domain they were declared on, and no diagnostic in this section touches them.
 
+### The obstacle: refining dr degrades the outer band's fit, and what the logs already settle
+
+D5 was void because the outer band's worst logarithmic residual reached
+0.251687. That guard is now the obstacle to completing the factorial, so it is
+diagnosed here from the logs in hand before any further grid is declared. Only
+the **guard's own quantity** is used, the per-ring `log_residual`; no ratio and
+no median of the void grid is read.
+
+#### The residual oscillates with radius, and the period is counted in cells
+
+| grid | outer-band `log_residual`, ring by ring |
+|---|---|
+| D4, dr=0.25, 8 rings | 0.1808 0.1872 0.1905 0.1934 0.2050 0.2039 0.2001 0.1914 |
+| D5, dr=0.125, 16 rings | 0.1736 0.2028 0.2259 0.2397 **0.2517** 0.2368 0.2121 0.1787 0.1777 0.1917 0.2075 0.2126 0.2031 0.1769 0.1734 0.1689 |
+
+| | D4, dr=0.25 | D5, dr=0.125 |
+|---|---:|---:|
+| median | 0.1924 | 0.2030 |
+| max, the guard | 0.2050 | **0.2517** |
+| spread, max - min | 0.0242 | 0.0828 |
+
+**The median rises by 5.5 % while the max rises by 22.8 %.** The fit does not
+degrade uniformly; its dispersion across rings explodes. D5 shows why: local
+maxima at r = 19.5625 and 20.4375, local minima at 20.0625 and 20.9375, so the
+period is **0.88 peak to peak and 0.875 trough to trough, which is 7.0 cells at
+dr=0.125**. D4's eight rings span one trough at 19.125, one maximum at 20.125
+and a decline to 20.875, a period near **2.0, which is 8 cells at dr=0.25**.
+
+Counted in cells the period is the same on both grids; counted in radius it
+halves with dr. At dr=0.25 a period of 0.88 would be sampled **3.5 times**,
+below Nyquist, so the smooth profile of the coarse grid is what aliasing of this
+structure looks like and not evidence that it is absent.
+
+**The confound, declared.** D4 carries `bandLo`=11 and D5 carries 12, so this is
+not a clean pair in dr, and the period on the coarse grid rests on eight rings
+covering about one period. The clean pair exists in this document — 0.1637 at
+nr=136 against 0.247351 at nr=272 on [10, 44], same nt, same `bandLo` — but only
+its two maxima were recorded and those logs no longer exist, so the distribution
+cannot be recovered. **The 7-cell period is measured on D5 and merely suggested
+by D4. It is not established, and that is what D6 is for.**
+
+#### Hypotheses, and which the existing logs settle without a new run
+
+* **The shorter time step: settled, excluded, wrong sign.** Refining dr shortens
+  dt by about 14 %, which E1 establishes. A shorter step lowers temporal
+  truncation error, and the 24 sample times are fixed and identical on every
+  grid, so it cannot make a fit of sampled log-amplitude worse. The direct
+  comparison agrees: D4 has the **longer** step, 0.0137596 against 0.0120219,
+  and the **lower** residual median.
+* **The ring count: settled as a contributor, but it misnames the mechanism.**
+  The guard is a maximum over rings and dr=0.125 doubles them from 8 to 16.
+  Subsampling D5's outer band back to 8 rings at D4's spacing gives a maximum of
+  0.2517 in one phase and 0.2397 in the other, so the breach survives the ring
+  count in one phase and comes within 1 % of it in the other. The extra rings do
+  not add noise to a flat profile; they resolve a structure.
+* **Vertical resolution: settled, excluded as the dr mechanism.** The cells per
+  vertical wavelength fall outwards because dz = r dθ, which is why the outer
+  band has always been the worst of the three, and refining nt improves it,
+  0.1637 then 0.1470 then 0.1406. But dr does not enter dz at all, so vertical
+  resolution cannot be what dr refinement spoils.
+* **The single-exponential model: partly settled, and structurally asymmetric.**
+  The residual is a **maximum absolute deviation**, not an RMS, so one sample
+  sets it. In the outer band it runs 0.17 to 0.25 in log units, a 19 to 29 %
+  departure at the worst sample. And the outer band's gain, about 15, never
+  reaches the window's upper end of e^3.0 = 20.09, so its fit runs to the end of
+  the run untruncated while the inner bands' windows close early. The outer band
+  is therefore fitted over a different and longer portion of its evolution than
+  the other two, at every dr, by construction.
+* **The outer radial boundary: not settled.** Moving r_out from 26 to 44 once
+  took this residual from 0.4166 to 0.1470, so the boundary matters greatly.
+  Whether it interacts with dr is untouched and needs a grid.
+* **Floor and repair activity inside the bands: not settled, and not
+  instrumented.** `floors_in_bands` per band cell per step rises by about 1.5
+  from D4 to D5. Floors are a non-smooth perturbation of the amplitude series
+  and would show as scatter rather than as a periodic structure. The log
+  aggregates the three bands into one counter, so this cannot be resolved per
+  band without a per-band counter, which is an output-only change and is not
+  made here.
+
+### D6 — declared before being launched
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 8 --rout 44 --nr 576 --time 300 --tolerance 0.15 --verbose
+```
+
+dr from 0.125 to 0.0625 on [8, 44], nt=318 and every other option held at D5's
+values. One question: **is the period of the residual oscillation anchored to the
+mesh or to the radius?** Nothing else about this grid is declared readable.
+
+**This run is a guard diagnostic and not a measurement of the physics, and that
+is declared here before it is launched.** Its residual guard is **expected** to
+breach: it stood at 0.2517 at twice this dr. The breach is the subject of study,
+not an accident, so it does not prevent the declared reading. **No median of
+this grid is read whatever its verdict** — not the inner band's, not the
+middle's, not the outer's — the branches of `fd744c5` are not evaluated on it,
+the crest is not located, and no reading of criterion A is taken from it. The
+0.25 bound is **not** relaxed, no band is narrowed, the run is not shortened and
+the fit window is not changed. D6 exists to characterise a guard, and a guard
+characterised is a guard kept.
+
+#### How the period is measured, fixed here so no freedom is left afterwards
+
+Over the **32 rings of r = [19,21]**, a ring is a local maximum when its
+`log_residual` exceeds both neighbours and a local minimum when it is below
+both. The period is the **mean spacing between consecutive local maxima** and,
+separately, the mean spacing between consecutive local minima. Both must fall in
+the same window for a branch to be taken. The oscillation is held to exist only
+if its peak-to-trough amplitude is at least **0.02** in log residual. D5's is
+0.0828, four times that floor, and 0.0242 is the entire range of the coarse
+grid's eight rings, so a structure under 0.02 would be smaller than anything
+either grid has resolved and is treated as absent.
+
+#### Branches, disjoint, fixed here before measurement
+
+* **A — anchored to the mesh.** Period **0.44 +- 0.08**, that is 7 cells at
+  dr=0.0625, both from maxima and from minima. The oscillation is an artefact of
+  the radial discretisation, the degradation of the fit under dr refinement is a
+  **real numerical pathology**, and the response is to find and fix it in the
+  scheme. It is **not** to relax the guard: a scheme that cannot fit its own
+  solution at fine dr is the thing at fault.
+* **B — anchored to the radius.** Period **0.88 +- 0.08**, unchanged from D5,
+  both from maxima and from minima. The structure is physical, or at least
+  anchored in the setup rather than the mesh, every grid coarser than dr=0.125
+  aliased it, and the 0.25 bound was therefore calibrated on aliased data. The
+  response is a fit model or a band placement that accounts for it, declared in
+  advance as always — and **not** a relaxed bound, a narrowed band or a
+  shortened run, which stay refused.
+* **C — neither.** The two period estimates fall outside both windows, or they
+  fall in different windows, or the amplitude is under 0.02 so there is no
+  oscillation to measure. Declared in advance as a distinct outcome: no
+  attribution is made, the single-structure picture of this section is wrong, and
+  the diagnosis is rewritten before anything else is run.
+
+#### Guards, and the one failure that would stop even this reading
+
+The residual guard is expected to breach and the reading survives it. **Every
+other guard of point 1 of `315a3fb` remains a veto on the reading itself**, and
+this distinction is the point of the paragraph: an evolution that is not
+trustworthy could manufacture a spurious oscillation, so if the per-cell
+normalised ∇·B exceeds 1.0e-11, or a mass or energy residual exceeds 1e-10, or
+any floor, repair or ceiling appears in the core, or any band reports
+`missing` > 0, then **the residual profile is not read either** and D6 yields
+nothing.
+
+**The divergence is the risk, and it is quantified before the run.** D5 read
+7.76891e-12 at dr=0.125 on this domain, 77.7 % of the bound. The calibrated
+factor for a halving of dr is 1.101, which puts D6 near **8.6e-12, 86 % of the
+bound**; the calibration is known to under-predict at full duration, by about
+10 % in D2's case, which would put it near **9.4e-12, 94 %**. So D6 probably
+holds this guard and holds it with little margin, and there is a material chance
+it does not and the three hours buy nothing readable. That is stated here rather
+than discovered afterwards.
+
+#### Cost
+
+s_r/dr = 16.117 against s_θ/dθ = 25.030, so `dt_cfl` is predicted at
+**0.009721**, a factor 1.237 shorter than D5's, with about 30,885 steps. With
+twice D5's cells that is 4,561.69 s x 2 x 1.237, near **11,300 s, about 3 h 10**
+at ten threads on the current machine. The run is light on memory and bound by
+the processor alone, so a machine twice as fast halves it.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
