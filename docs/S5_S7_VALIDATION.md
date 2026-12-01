@@ -3184,6 +3184,165 @@ grid for the same duration. Sorting 91,584 doubles 24 times is a matter of
 milliseconds. The rebuild and the identity pass over the five short
 configurations add about five minutes.
 
+### D7 — result: identity confirmed, the peak localised, branches B and G taken
+
+Launched at ten threads on the binary at `44df202` against the declaration at
+`ad8549c`, finished in **4,567.14 s**, 0.12 % above the 4,561.69 s announced.
+Exit code 1, `verdict=fail`, which is D5's own failure and was declared in
+advance: see the inherited discipline below.
+
+#### The identity control passed, and more than it asked for
+
+| item the rule names | count | result |
+|---|---|---|
+| `div_cell_relative` | 25 | identical, character for character |
+| `dt_cfl` and `steps` line | 1 | identical: `dt_cfl=0.0120219 steps=24960 dt_mean=0.0120192` |
+| `worst_log_residual` | 3 | identical: 0.0783128, 0.112548, 0.251687 |
+| `fit` lines | 48 | identical |
+
+The rule names **24** values of `div_cell_relative`; the log carries **25**, the
+24 invariant samples plus the final summary line. All 25 were compared, which is
+the named set and one value more.
+
+The control was then extended beyond what the rule asks, on the whole log: every
+line of D7 outside the 48 new ones and the wall-clock line is **identical to
+D5's, line for line**, with a single difference, and that difference is a
+**permutation**: `dt_cfl` now precedes the conservation audit instead of
+following it. That is commit `c144861`, declared as output only and verified on
+five configurations before D7 was launched. No value differs anywhere in the
+run.
+
+**The counter-test therefore failed as it was required to fail.** The
+instrumentation at `44df202` changed no arithmetic: the same 288x318 grid,
+stepped 24,960 times, produced the same numbers it produced before the
+diagnostics existed.
+
+#### The guards, before any reading
+
+| guard | bound | D7 | verdict |
+|---|---|---|---|
+| per-cell ∇·B, relative | < 1.0e-11 | 7.76891e-12 | pass, 77.7 % of the bound |
+| mass residual | < 1e-10 | 1.49254e-14 | pass |
+| energy residual | < 1e-10 | 9.68821e-17 | pass |
+| core floors, repairs | 0 | 0, 0 | pass |
+| ceilings ρ, W, σ | 0 | 0, 0, 0 | pass |
+| `missing`, each of three bands | 0 | 0, 0, 0 | pass |
+
+**No veto fired, so both readings are taken.** The worst log residual of the
+outer band stands at 0.251687 against a 0.25 limit: that breach was written into
+the declaration, with its exact value, as D5's known failure, and the rule gives
+it no effect on these two readings.
+
+**Inherited discipline, honoured.** D7 reproduces D5 bit for bit, so D7's
+medians *are* D5's medians, which are void and unread. No median, no ratio, no
+criterion error and no crest of this grid is read here; the branches of `fd744c5`
+are not evaluated on it; no reading of criterion A is taken from it. The values
+are in the log and they are not read.
+
+#### Question 1 — where: branch **B**
+
+The running maximum occupied exactly two corners over the whole run.
+
+| interval | r | θ | z | ρ | region | envelope | ramp | i, j |
+|---|---|---|---|---|---|---|---|---|
+| t = 12.5 → 250 | 18.25 | 2.04627 | −8.67818 | 0.0794051 | surface | 1 | no | 82, 267 |
+| t = 262.5 → 300 | 19.625 | 2.01985 | −8.81338 | 0.0924897 | surface | 1 | no | 93, 261 |
+
+At t=300, therefore, **r\* = 19.625, θ\* = 2.01985, ρ\* = 0.0924897**.
+
+* **A is excluded.** r\* is neither below 12.0 nor above 24.0, and the instrument
+  states it directly: `envelope=1 ramp=no`. The peak is not in a radial ramp of
+  the confinement envelope.
+* **B is taken.** 12.0 ≤ 19.625 ≤ 24.0 and 0.0924897 < 0.12.
+* **C is excluded.** ρ\* < 0.12.
+* **D is excluded.** 10 < 19.625 < 26. The confinement argument of the preceding
+  section holds and no diagnosis is rewritten on this account.
+
+The branches are disjoint and exactly one is taken: **B, in the band, outside
+the full-strength field.** The peak sits on the latitude taper, as B describes.
+That taper is `smoothstep(ρ, 0.03, 0.12)`, so at ρ\* = 0.0924897 the field is at
+**0.7768 of full strength** — inside the ramp, near its top, not past it.
+
+Two observations recorded as facts and not as branch outcomes, since the rule
+asks for neither under B:
+
+* r\* = 19.625 **lies inside [19,21]**, the outer band, the band carrying the
+  worst log residual. The rule asks for this record under C only. Noted here
+  because it is on the same line; it is a position, not an attribution.
+* The corner that held the maximum for the first 250 M, r = 18.25, lies in the
+  diagnostic gap (18,19), which enters no median, no guard and no gate.
+
+Both corners sit below the equator, θ\* being 0.449 rad from it, in the surface
+region of the audit's own density split, at a proper height of about 8.8. There
+is no pole in this wedge and neither corner is near its θ boundary.
+
+#### Question 2 — a tail, or the whole distribution: branch **G**
+
+Between t=225 and t=300, within this one run:
+
+| statistic | t = 225 | t = 300 | factor |
+|---|---|---|---|
+| median | 4.52972e-15 | 5.24022e-15 | ×1.157 |
+| 90th percentile | 1.76505e-14 | 2.20837e-14 | ×1.251 |
+| 99th percentile | 1.46632e-13 | 2.10159e-13 | ×1.433 |
+| 99.9th percentile | 2.26099e-12 | 3.57972e-12 | ×1.583 |
+| maximum | 3.51772e-12 | 7.76891e-12 | ×2.209 |
+| admitted corners | 67,589 | 76,444 | ×1.131 |
+
+* **E is excluded.** Its first condition is met, the maximum rising ×2.209
+  against a 1.5 threshold, but its second is not: the 99th percentile rises
+  ×1.433, well above the 1.2 ceiling E sets. This is not a tail event by the
+  test written down for it.
+* **F is excluded.** F requires median, 90th and 99th percentiles **all** to
+  rise ×1.5 or more. None of the three does: ×1.157, ×1.251, ×1.433.
+* **G is taken.** Neither combination holds.
+
+**G is recorded as such, and no attribution is made.** Per G, the
+single-mechanism picture of the preceding section — both guards being maxima,
+with extreme-value inflation as the common cause — **is wrong**, and that
+section owes an erratum.
+
+The shape is recorded without being explained, because it is what the log says
+and refusing to write it down would be a worse failure than refusing to account
+for it: growth over the final 75 M is **monotone increasing in quantile order**,
+1.157, 1.251, 1.433, 1.583, 2.209, with no plateau and no step. Every part of
+the distribution rises; the higher the quantile, the faster. At t=300 the
+maximum stands at 2.17 times the 99.9th percentile, so it is an outlier even
+against the top 0.1 % of 76,444 corners, while the body of the distribution has
+moved too. Neither of the two mechanisms this document had written down
+describes that, and the rule forbids inventing a third here.
+
+#### What D7 settles and what it does not
+
+It settles three things. The instrumentation at `44df202` is output only on a
+full production run and not merely on five short configurations. The peak of the
+per-cell divergence is **inside the measured radial range**, in the surface
+region, on the latitude taper, at r = 19.625 at the end of the run — a position
+this document had been unable to name from any existing log or snapshot. And the
+growth of that peak over the final 75 M is neither a pure tail event nor a
+uniform drift, by the thresholds fixed before the measurement.
+
+It settles nothing about criterion A. D7's medians are D5's, void and unread,
+and this run was never a measurement of growth rates.
+
+It does not explain the dr dependence of the maximum, 1.35942e-11 at dr=0.0625
+against 7.76891e-12 at dr=0.125. Question 2 was deliberately written to compare
+times **within one run**, not grids across runs, so no inference about the dr
+scaling may be drawn from G. The corner count rising ×1.131 inside this run is
+recorded for the same reason and carries no attribution either.
+
+It does not locate D6's peak. D6 ran on a binary predating this instrumentation,
+and D6 is void in any case.
+
+**What B commits to next**, declared separately before it is run: a floor and
+repair counter per region and per step. The audit already shows that counter has
+something to count exactly where the peak sits — the core reports zero floors
+and zero repairs, while the surface region reports 137,346 floors and 46,924
+repairs over the run — and this document has already established that `recover()`
+writes back only state indices 0 to 4, so the limiter never touches B directly.
+Any route from limiter activity to ∇·B must pass through S, which is what B
+names as the leading candidate and what that counter is meant to expose.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
@@ -3314,3 +3473,66 @@ exactly as committed, which is why the grid yields nothing rather than a
 weakened reading. The paragraph is left standing in the D6 declaration rather
 than edited, for the same reason as E2: it was written before the run, and its
 value as a record is that it shows what was expected.
+
+### E4 — 1 December 2026. The extreme-value inflation hypothesis is withdrawn
+
+**Corrects** "The common cause that remains, and why it is not settled" in
+`ad8549c`, and the inference carried in the heading of the section it closes,
+which read:
+
+> The likeliest common cause is not that either anomaly feeds the other. It is
+> that **both guarded quantities are maxima whose number of samples grows as
+> 1/dr**. [...] A maximum over N draws from one fixed distribution grows with N
+> without anything physical degrading at all.
+
+**D7 measured the distribution that paragraph assumed to be fixed, and it is
+not fixed.** Over the final 75 M of D5's own grid, with the sample count rising
+only ×1.131:
+
+| statistic of the per-corner relative ∇·B | t=225 → t=300 |
+|---|---:|
+| median | ×1.157 |
+| 90th percentile | ×1.251 |
+| 99th percentile | ×1.433 |
+| 99.9th percentile | ×1.583 |
+| maximum | ×2.209 |
+
+A maximum drawn from a fixed distribution leaves the median, the 90th and the
+99th percentile where they were. All three move, and they move monotonically in
+quantile order. **The premise is false as written, so the hypothesis built on it
+is withdrawn** and is not to be used again to explain the growth of the
+divergence guard. D7's reading rule, committed at `ad8549c` before the run,
+named this outcome branch G and required exactly this withdrawal.
+
+**What this overturns.** The claim that one mechanism accounts for both
+anomalies, and the claim that the growth of the per-cell ∇·B maximum needs no
+physical degradation behind it. The body of the distribution is moving, which
+means something in the solution is changing, and no mechanism for it is named in
+this document. The section is left standing rather than rewritten, for the same
+reason as E2 and E3: it was the best reading of the logs available when it was
+written, and the record of what it concluded is what makes D7 worth having run.
+
+**What it does not overturn, stated precisely because the temptation is to
+overreach.** Three things survive untouched.
+
+1. **Both guarded quantities are in fact maxima**, and their sample counts do
+   grow as 1/dr. That is arithmetic about the measure, not a hypothesis, and E4
+   withdraws the inference from it, not the fact.
+2. **The dr axis is untested.** D7 compares two times inside one grid, never two
+   grids, and its reading rule was written that way on purpose. Whether the
+   dr dependence of the maximum — 8.5553e-12, 7.76891e-12, 1.35942e-11 across
+   D4, D5 and D6 — owes anything to sample count remains unmeasured. E4 removes
+   the only explanation this document had offered for it and puts nothing in its
+   place.
+3. **The residual half keeps exactly the evidence it had, and no more.** The
+   supporting observation in that paragraph, the median residual rising 5.5 %
+   against the maximum rising 22.8 %, concerns the fit residual, not ∇·B, and
+   D7 read no residual of any band: its medians are D5's, void and unread. The
+   subsampling counter-observation recorded in the same paragraph, 0.2517 in one
+   phase out of two, also stands. So the residual guard's degradation under dr
+   refinement is neither explained nor refuted here; it is where `ad8549c` left
+   it, minus the common cause that was supposed to join it to the divergence.
+
+**No bound is relaxed by this withdrawal.** The per-cell ∇·B bound stays at
+1.0e-11 and the residual limit at 0.25. Withdrawing an explanation that would
+have made a breach benign makes the bounds matter more, not less.
