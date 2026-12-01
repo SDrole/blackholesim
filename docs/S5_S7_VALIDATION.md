@@ -3498,6 +3498,184 @@ visits over the run, and write about 21,800 lines, some 6 MB. Expect
 **2,100 to 2,300 s, 35 to 39 min**. The rebuild and the identity pass over the
 five short configurations add about five minutes.
 
+### D8 — result: identity confirmed, and a rule that cannot answer its own questions
+
+Launched at ten threads on the binary at `6e40e41` against the declaration at
+`cf04663`, finished in **2,106.42 s**, inside the declared 2,100 to 2,300 s and
+3.4 % above D4's 2,036.23 s. Exit code 0, `verdict=pass`.
+
+#### The identity control passed
+
+| item the rule names | count | result |
+|---|---|---|
+| `div_cell_relative` | 25 | identical, character for character |
+| `dt_cfl` and `steps` line | 1 | identical: `dt_cfl=0.0137596 steps=21816 dt_mean=0.0137514` |
+| `worst_log_residual` | 3 | identical: 0.0551664, 0.102554, 0.20503 |
+| `fit` lines | 24 | identical |
+
+Extended to the whole log, as D7's control was: strip the 21,816 `@limiter_step`
+lines, the 3 `@limiter_bands` lines, the 48 `@div_peak` and `@div_quantiles`
+lines and the wall-clock line, and **132 lines remain on each side, identical,
+with one line moved** — the `dt_cfl` permutation the declaration named in
+advance as expected and allowed, because D4 predates `c144861`. Nothing else
+differs anywhere in the run. The `@div_*` lines are additions relative to D4 as
+well, from `44df202`, which D7 verified output only on a full run; no value D4
+reported has changed.
+
+There are exactly 21,816 `@limiter_step` lines against `steps=21816`, so the
+per-step accounting covers every step and no more.
+
+**The counter-test failed as it was required to fail.** The additions at
+`6e40e41` changed no arithmetic.
+
+#### The guards, before any reading
+
+| guard | bound | D8 | verdict |
+|---|---|---|---|
+| per-cell ∇·B, relative | < 1.0e-11 | 8.5553e-12 | pass, 85.6 % of the bound |
+| mass residual | < 1e-10 | −1.52259e-14 | pass |
+| energy residual | < 1e-10 | 2.01841e-16 | pass |
+| core floors, repairs | 0 | 0, 0 | pass |
+| ceilings ρ, W, σ | 0 | 0, 0, 0 | pass |
+| `missing`, each of three bands | 0 | 0, 0, 0 | pass |
+| worst log residual, each band | < 0.25 | 0.0551664, 0.102554, 0.20503 | pass |
+
+No veto fired, so the three readings are taken. **Inherited discipline
+honoured**: D8's medians are D4's, read under D4's own rule and already
+recorded, and no reading of criterion A is taken here in either direction.
+
+#### Question 3 — time: branch **L**
+
+The third quarter holds 5,454 steps and the final quarter 5,455.
+
+| quantity | third quarter | final quarter | ratio |
+|---|---|---|---|
+| mean instantaneous per-corner ∇·B peak | 5.21139e-12 | 7.12068e-12 | g_div = **1.3664** |
+| surface floors per step | **0** | **0** | g_floor = **0/0** |
+| surface floors, total | 0 | 0 | |
+| surface repairs, total | 0 | 0 | |
+
+g_div ≥ 1.2, so branches K and J are out. The remaining three tests all compare
+g_floor against a number, and **g_floor is 0/0: the rule defines it as
+f(final)/f(third) and f(third) is zero, so the expression is undefined and none
+of the three evaluates.** Branch L is the declared catch-all for any
+combination the four tests do not cover, so **L is taken, and L makes no
+attribution.**
+
+**Branch I was not taken, and the reason is worth stating plainly.** I's
+description — the divergence grows without the floors — is what the numbers
+describe. Its *test* is g_floor ≤ 1.0, and reading 0/0 as 1.0 requires a
+convention the rule does not contain. Supplying that convention after seeing
+the result, in order to reach a stronger conclusion than the rule licenses,
+would be exactly the failure the pre-declaration discipline exists to prevent.
+The rule is applied as written: **L, no attribution.**
+
+#### Question 4 — space: **inapplicable**, as the rule foresaw
+
+Steps of the final quarter with a non-zero surface floor increment: **0**,
+against the declared threshold of 20. The rule's own clause applies: the count
+is reported, no branch is taken, and no attribution is made. **M, N and O are
+all untaken.**
+
+#### Question 5 — the residual gradient: branch **R**
+
+| band | surface cells | surface floors | per cell |
+|---|---|---|---|
+| inner r=[13,15] | 696 | **0** | 0 |
+| middle r=[16,18] | 886 | **0** | 0 |
+| outer r=[19,21] | 1,236 | **0** | 0 |
+
+P requires s_outer > s_middle > s_inner strictly, which 0 > 0 > 0 fails. Q
+requires the strict reverse, which fails for the same reason. **R is taken, and
+R makes no attribution.** The clause about s_inner = 0 does not rescue P,
+because the declaration states the strict ordering must hold on its own.
+
+**There is no surface floor activity inside any reporting band at any time in
+this run.** Not little: none.
+
+#### What the instrumentation recorded, with no attribution attached
+
+These are measurements, not readings of criterion A, and no branch above
+licenses an inference from them. They are written down because refusing to
+record them would be worse than refusing to explain them, and because the next
+declaration has to be built on them.
+
+Surface floor activity exists, and it is confined to the **first tenth of the
+run**: 2,129 steps out of 21,816, from t = 1.18 to t = 30.45, carrying all
+43,934 surface floors. Where it sits, while it lasts: r from 8.125 to 11.62,
+median 8.375, against an inner boundary at r = 8, and θ from 1.058 to 1.238,
+north of the equator. The reporting bands begin at r = 13. Its median
+separation from the divergence peak over those 2,129 steps is |Δr| = 10.12 and
+|Δθ| = 0.80, and **0 of 2,129 steps** fall inside the window Question 4
+declared, which is 0 even outside the quarter the question was restricted to.
+
+By eighths of the run:
+
+| t | surface floors | atmosphere floors | surface dS | atmosphere dS | mean ∇·B peak |
+|---|---:|---:|---:|---:|---:|
+| [0, 37.5) | 43,934 | 22,610 | 3.97e-06 | 1.335e-06 | 2.029e-12 |
+| [37.5, 75) | 0 | 42,938 | 0 | 2.148e-06 | 3.388e-12 |
+| [75, 112.5) | 0 | 20,378 | 0 | 8.015e-07 | 3.520e-12 |
+| [112.5, 150) | 0 | 151,844 | 0 | 1.633e-05 | 3.994e-12 |
+| [150, 187.5) | 0 | 175,950 | 0 | 3.625e-05 | 4.867e-12 |
+| [187.5, 225) | 0 | 157,660 | 0 | 1.402e-04 | 5.556e-12 |
+| [225, 262.5) | 0 | 131,146 | 0 | 2.569e-04 | 5.888e-12 |
+| [262.5, 300] | 0 | 89,602 | 0 | 1.518e-04 | 8.352e-12 |
+
+The mean divergence peak rises in every eighth without exception. The momentum
+rewritten in the atmosphere is **153 times** the momentum ever rewritten in the
+surface over the whole run, 6.0569e-04 against 3.9703e-06, and in the final
+eighth it falls by 41 % while the divergence peak rises by 42 %. **No
+attribution is made from any of this**, by Q3's branch L, Q4's inapplicability
+and Q5's branch R alike.
+
+One claim the instrumentation did settle, because it was built to: the repair
+momentum is **6.8e-10 of the writeback momentum** in the atmosphere and of the
+same order in the surface. The comment in `recover()` says the energy repair
+holds D, S and B fixed; that is now measured and true to round-off. All momentum
+the limiter rewrites comes from the floors.
+
+#### Three defects in the rule, and one in the instrument
+
+The rule was applied exactly as committed and returned nothing decided on any
+of its three questions. That is a failure of the rule, not of the run, and it
+is mine.
+
+1. **It assumed surface floor activity exists in the late phase.** It is
+   identically zero after t = 30.45, so both quarters Question 3 compares are
+   empty of it.
+2. **It assumed surface floor activity exists in the reporting bands.** It is
+   identically zero in all three, so Question 5 compares three zeros.
+3. **Question 3's ratio is undefined when f(third) = 0**, a case the branch tree
+   does not cover, so branch L absorbs it as a catch-all rather than by design.
+   A rule whose decisive branch is reached by default has not decided anything.
+
+The instrument was mis-aimed in one way as well. D7's branch B pointed at the
+surface, so `@limiter_step` records the **surface** cell carrying the most
+floors and no other region's position. The momentum is overwhelmingly rewritten
+in the atmosphere, so the one region whose activity grows with the divergence is
+the one region whose *position* this instrument never recorded. The spatial
+question cannot be asked of it with the output now in hand.
+
+#### What D8 settles and what it does not
+
+It settles that the additions at `6e40e41` are output only on a full production
+run, that the energy repair moves no momentum, and that **surface floor activity
+is not a candidate for anything after t = 30.45, because it does not exist
+after t = 30.45**. That last statement is a measurement, and it is the one
+durable result of the run: the route D7's branch B called the leading candidate
+cannot operate through the surface region on this grid in the window where the
+divergence grows.
+
+It settles nothing about criterion A. D8's medians are D4's, already read.
+
+It decides none of its own three questions, and it does not replace the
+explanation E4 withdrew. Whether the atmospheric limiter activity has anything
+to do with the divergence is **not answered here and must not be read from the
+table above**; it requires a new declaration, with the atmosphere's position
+instrumented and with thresholds that do not assume activity where this run
+shows none.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
@@ -3691,3 +3869,73 @@ overreach.** Three things survive untouched.
 **No bound is relaxed by this withdrawal.** The per-cell ∇·B bound stays at
 1.0e-11 and the residual limit at 0.25. Withdrawing an explanation that would
 have made a breach benign makes the bounds matter more, not less.
+
+### E5 — 1 December 2026. The D8 reading rule and the region it failed to instrument
+
+**Corrects** "The reading rule, fixed here so no freedom is left afterwards" and
+"The three additions, all output only" in the D8 declaration at `cf04663`. The
+rule was applied exactly as committed and **decided none of its three
+questions**. The run is sound, the identity control passed, and every guard
+held; what failed is the rule, and the instrument it was written against.
+
+**Three defects in the rule.** Each is an assumption the rule made about the
+answer before measuring it.
+
+1. **It assumed surface floor activity exists in the late phase.** Question 3
+   compares the third and final quarters of the run. Surface floor activity is
+   identically zero after t = 30.45, so both windows are empty of the quantity
+   the question is about.
+2. **It assumed surface floor activity exists in the reporting bands.** Question
+   5 ranks the three bands by surface floors per surface cell. All three are
+   exactly zero: 0 of 696 cells, 0 of 886, 0 of 1,236. Ranking three zeros
+   decides nothing, and branch R absorbed it.
+3. **Question 3's ratio is undefined in the case that occurred.** The rule writes
+   g_floor = f(final)/f(third) and then tests it against 1.0 and 1.2. With
+   f(third) = 0 the expression is undefined and none of the four tests
+   evaluates, so the catch-all branch L was reached **by default rather than by
+   design**. A decisive branch arrived at by default has decided nothing.
+
+The three share one cause: **thresholds were fixed before the measurement, as
+the protocol requires, but they were fixed on the assumption that the quantity
+would be non-zero.** Fixing a threshold in advance does not protect a rule that
+has already assumed the shape of its answer. Every rule declared after this one
+must state what is read when a count is zero and what is read when a ratio is
+undefined, for every ratio it defines.
+
+**One defect in the instrument**, at `6e40e41`. Branch B of D7 placed the
+divergence peak in the surface region, so `@limiter_step` records the position
+of the surface cell carrying the most floors of each step, and of no other
+region. The momentum rewritten in the atmosphere is 153 times the momentum ever
+rewritten in the surface over the whole of D8, 6.0569e-04 against 3.9703e-06.
+**The one region whose activity grows with the divergence is the one region
+whose position was never recorded**, so the spatial question cannot be put to it
+from this output at all. The per-region counts and momenta are right; only the
+positions are missing, and only for two regions out of three.
+
+**What this does not overturn.** Four things stand.
+
+* **The identity control did its work.** D8 reproduced D4 on 132 lines with one
+  declared permutation, which is what established that the additions change no
+  arithmetic. That part of the rule was well made.
+* **Question 4's inapplicability clause worked as designed.** It foresaw that
+  the active-step count might be too small and said in advance what to do: report
+  the count, take no branch, attribute nothing. It reported zero and did exactly
+  that. The lesson of defects 1 to 3 is that the other two questions needed the
+  same clause and did not have it.
+* **The measurement stands and is the run's durable result.** Surface floor
+  activity exists only from t = 1.18 to t = 30.45, carries all 43,934 surface
+  floors, and sits at r from 8.125 to 11.62 against an inner boundary at r = 8,
+  never inside a reporting band, with median separation |Δr| = 10.12 from the
+  divergence peak and 0 of 2,129 steps inside Question 4's window. **Surface
+  floor activity is refuted as a candidate after t = 30.45 because it does not
+  exist after t = 30.45.** That is a measurement, not a branch, and no defect
+  above touches it.
+* **The repair moves no momentum.** 6.8e-10 of the writeback momentum, which
+  confirms by measurement the comment in `recover()` that the energy repair
+  holds D, S and B fixed.
+
+**No bound is relaxed and no reading is recovered.** Questions 3 and 5 stay
+undecided, branch L and branch R stay as recorded, and nothing in the tables of
+the D8 section is promoted to an attribution by this erratum. The declaration is
+left standing rather than rewritten, for the same reason as E2, E3 and E4: it
+was committed before the run, and what it assumed is part of the record.
