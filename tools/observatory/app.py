@@ -10,7 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from measurements import LABEL, LIMITS, REGIONS, Record, number
 from plots import FieldMap, Trace
-from runner import DEFAULT_BUILD, EXTRA, NAMES, ROOT, Worker, discover
+from runner import DEFAULT_BUILD, EXTRA, NAMES, ROOT, Worker, discover, shown
 
 
 BG, PANEL, TEXT, MUTED = "#edf1ef", "#ffffff", "#173338", "#526b6c"
@@ -46,6 +46,9 @@ def clock(seconds):
 class Observatory:
     def __init__(self,root,build):
         self.root,self.build=root,build
+        # Displayed wherever the build is named. self.build stays absolute
+        # because the worker needs it to run; self.label never is.
+        self.label=shown(build)
         self.tests,self.env=discover(build)
         self.records={}
         self.events=queue.Queue()
@@ -186,7 +189,7 @@ class Observatory:
         for k in keys: self.jobs.insert("","end",iid=k,text=self.job_text(k))
         self.group_log=[];self.active="";self.command=""
         self.start_time=self.end_time=None
-        self.select(keys[0]);self.footer.config(text=f"CPU build   ·   {self.build}")
+        self.select(keys[0]);self.footer.config(text=f"CPU build   ·   {self.label}")
 
     def job_text(self,k):
         return f"{STATUS[self.records[k].status]}   {NAMES.get(k,k)}"
@@ -251,7 +254,7 @@ class Observatory:
                 if rec: rec.status="Failed";rec.consume(value)
             elif kind=="exit":
                 self.group_log.append(f"Exit code: {value}")
-                self.footer.config(text=f"Exit code {value}   ·   {self.build}")
+                self.footer.config(text=f"Exit code {value}   ·   {self.label}")
             elif kind=="done":
                 self.end_time=now
                 for r in self.records.values():
@@ -390,7 +393,7 @@ class Observatory:
         if not path:return
         try:
             with open(path,"w",encoding="utf-8") as out:
-                out.write(f"BlackHoleSim · {self.build}\n"+"\n".join(self.group_log)+"\n")
+                out.write(f"BlackHoleSim · {self.label}\n"+"\n".join(self.group_log)+"\n")
                 for key,r in self.records.items():
                     out.write(f"\n[{key}] {r.status}\n"+"\n".join(r.lines)+"\n")
         except OSError as exc:messagebox.showerror("Export",str(exc))

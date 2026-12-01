@@ -35,6 +35,25 @@ NAMES = {
 }
 
 
+def shown(path):
+    """Render a path for display, relative to the repository root.
+
+    The footer label, the exported log and the command echo are all read by
+    someone other than the person who ran the tests: the log gets attached to a
+    report and the window gets captured for the documentation. An absolute path
+    would publish the directory layout of the machine, so nothing here ever
+    displays one. A path inside the repository is shown from the root down, as
+    in build/mhd-cpu, and a path outside it is reduced to its own last
+    component. Only the displayed text changes; every path actually handed to a
+    subprocess stays absolute.
+    """
+    resolved = Path(path).resolve()
+    try:
+        return resolved.relative_to(ROOT).as_posix()
+    except ValueError:
+        return resolved.name
+
+
 def discover(build):
     cache = (build / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
     if not re.search(r"^BHSIM_CUDA:BOOL=(OFF|FALSE|0|NO)$", cache, re.M | re.I):
@@ -106,7 +125,7 @@ class Worker:
                 folder.mkdir(exist_ok=True)
                 self.log_path=folder/f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns()}.log"
                 self.log=self.log_path.open("x",encoding="utf-8",buffering=1)
-                self.send("notice",value="Local log: "+str(self.log_path))
+                self.send("notice",value="Local log: "+shown(self.log_path))
             except OSError as exc:
                 self.send("notice",value="Log on disk unavailable: "+str(exc))
             if direct:
@@ -117,7 +136,10 @@ class Worker:
             else:
                 selection = "|".join(re.escape(k) for k in self.keys)
                 cmd = ["ctest", "--test-dir", str(self.build), "-j", "1", "-V", "-R", f"^({selection})$"]
-            self.send("command", value=subprocess.list2cmdline(cmd))
+            # Echoed for the record, so the absolute arguments are displayed
+            # from the repository root down; cmd itself is left untouched.
+            self.send("command", value=subprocess.list2cmdline(
+                [shown(c) if os.path.isabs(c) else c for c in cmd]))
             with self.lock:
                 if self.cancel.is_set():
                     return
