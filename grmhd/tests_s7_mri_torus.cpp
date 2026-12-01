@@ -162,12 +162,37 @@ struct ModeTorus {
     double bandLo, bandHi;              // full-strength radial extent of the field
     double tableLo = 4, tableHi = 34, tableStep = 2e-3;
     std::vector<double> potentialTable;
+    // The potential at every corner of the solver's own lattice, evaluated once
+    // each. Sharing it is what makes the initial field divergence free to
+    // round-off rather than to a coordinate inconsistency.
+    //
+    // The corner divergence stencil is the exact algebraic adjoint of the curl
+    // taken in at(): expanded over the four cells around a corner it leaves the
+    // mixed difference of this potential with coefficients +1 and -1 on each of
+    // the same four values, so it cancels identically in exact arithmetic. It
+    // only cancels in floating point if each of those four values is the SAME
+    // double in all the cells that reach it. Reconstructing a cell's corners
+    // from its own centre does not give that: a corner interior in theta is
+    // reached as the upper corner of one cell and the lower corner of the next,
+    // by two different expressions, and on the grid of D10 178 of the 319 theta
+    // corners came out as two distinct doubles. A face field is a difference of
+    // two corner potentials divided by dth, so a coordinate inconsistency
+    // delta_theta enters it with relative weight delta_theta/dth: at eps*theta
+    // over 4.4e-3 that is 1e-13, which is five hundred times the rounding floor
+    // and grows as 1/dth under refinement. See the D12 section of
+    // docs/S5_S7_VALIDATION.md.
+    std::vector<double> cornerPotential;
 
     ModeTorus(int nr, int nt, double rIn, double rOut, double halfWedge,
               double kappaTarget, double lambda, double amplitude,
               double lo, double hi)
         : g{nr, nt, rIn, rOut, pi / 2 - halfWedge, pi / 2 + halfWedge, spin},
-          dr((rOut - rIn) / nr), dth(2 * halfWedge / nt),
+          // Taken from g, which the solver owns too, so that both compute every
+          // corner coordinate by the same expression. 2*halfWedge/nt and
+          // (g.tmax-g.tmin)/nt are NOT the same double: the difference of the
+          // two wedge limits does not round to twice the half wedge, and on the
+          // grid of D10 they differ by a relative 1.97e-16.
+          dr((g.rmax - g.rmin) / nr), dth((g.tmax - g.tmin) / nt),
           target(kappaTarget), wavelength(lambda), k(2 * pi / lambda),
           seed(amplitude), bandLo(lo), bandHi(hi) {
         const int n = static_cast<int>((tableHi - tableLo) / tableStep) + 1;
@@ -176,6 +201,18 @@ struct ModeTorus {
             potentialTable[i] = potentialTable[i - 1] +
                 0.5 * tableStep * (fieldSlope(tableLo + (i - 1) * tableStep) +
                                    fieldSlope(tableLo + i * tableStep));
+        // Once the table the potential reads from exists, and not before.
+        cornerPotential.resize(static_cast<size_t>(g.nr + 1) *
+                               static_cast<size_t>(g.nt + 1));
+        for (int q = 0; q <= g.nt; ++q)
+            for (int p = 0; p <= g.nr; ++p)
+                cornerPotential[cornerIndex(p, q)] =
+                    potential(g.rmin + p * dr, g.tmin + q * dth);
+    }
+
+    size_t cornerIndex(int p, int q) const {
+        return static_cast<size_t>(p) +
+               static_cast<size_t>(q) * static_cast<size_t>(g.nr + 1);
     }
 
     double omegaAt(double r) const { return torus.angularVelocity(Circular(r, pi / 2)); }
@@ -260,13 +297,40 @@ struct ModeTorus {
         const KerrMHDPoint frame(kerr, r, th, false);
         MagneticPrimitive p;
         p.fluid = torus(r, th);
-        const double ll = potential(r - .5 * dr, th - .5 * dth);
-        const double lr = potential(r + .5 * dr, th - .5 * dth);
-        const double ul = potential(r - .5 * dr, th + .5 * dth);
-        const double ur = potential(r + .5 * dr, th + .5 * dth);
+        // Index of the cell whose centre this is, or -1 for any other point.
+        // The solver builds a centre as (rmin + i*dx) + dx/2 with its own dx,
+        // which dr and dth now reproduce exactly, so the test is equality and
+        // not a tolerance: a point that is a cell centre matches bit for bit,
+        // and a point that is not cannot match by accident.
+        int ci = -1, cj = -1;
+        if (!cornerPotential.empty()) {
+            const long long p0 = std::llround((r - g.rmin) / dr - .5);
+            const long long q0 = std::llround((th - g.tmin) / dth - .5);
+            if (p0 >= 0 && p0 < g.nr && q0 >= 0 && q0 < g.nt &&
+                r == (g.rmin + p0 * dr) + dr / 2 &&
+                th == (g.tmin + q0 * dth) + dth / 2) {
+                ci = static_cast<int>(p0);
+                cj = static_cast<int>(q0);
+            }
+        }
+        // Shared corner values at a cell centre; the original per-point
+        // evaluation anywhere else, so the ring builder, the divergence scale
+        // and the seed eigenvector check are unaffected.
+        const double ll = ci >= 0 ? cornerPotential[cornerIndex(ci, cj)]
+                                  : potential(r - .5 * dr, th - .5 * dth);
+        const double lr = ci >= 0 ? cornerPotential[cornerIndex(ci + 1, cj)]
+                                  : potential(r + .5 * dr, th - .5 * dth);
+        const double ul = ci >= 0 ? cornerPotential[cornerIndex(ci, cj + 1)]
+                                  : potential(r - .5 * dr, th + .5 * dth);
+        const double ur = ci >= 0 ? cornerPotential[cornerIndex(ci + 1, cj + 1)]
+                                  : potential(r + .5 * dr, th + .5 * dth);
         const double w = sqrtGamma(r, th);
-        p.B = {.5 * ((ul - ll) + (ur - lr)) / (dth * w),
-               -.5 * ((lr - ll) + (ur - ul)) / (dr * w), 0};
+        // The four face fields, each one single difference of two shared corner
+        // values, which is exactly what the constrained transport stencil
+        // differences back; then each opposite pair averaged to the centre.
+        const double xLo = (ul - ll) / (dth * w), xHi = (ur - lr) / (dth * w);
+        const double yLo = -(lr - ll) / (dr * w), yHi = -(ur - ul) / (dr * w);
+        p.B = {.5 * (xLo + xHi), .5 * (yLo + yHi), 0};
         auto local = frame.local(p);
         const double env = radialBand(r) * latitudeTaper(r, th);
         if (env > 0) {
