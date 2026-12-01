@@ -2871,6 +2871,122 @@ twice D5's cells that is 4,561.69 s x 2 x 1.237, near **11,300 s, about 3 h 10**
 at ten threads on the current machine. The run is light on memory and bound by
 the processor alone, so a machine twice as fast halves it.
 
+#### First attempt interrupted, nothing read
+
+The first launch of D6 was killed by a restart of the machine before the run
+finished, and **no reading of any kind was taken from it**. The interrupted log
+is kept beside the others under the ignored output directory, renamed so the
+relaunch cannot overwrite it, and the evidence that it reached no fitting stage
+is this: its 279 lines hold one `linear_theory` header, one `grid` header, 128
+`ring` lines and 128 `seed` lines, all of which are written **before** the
+evolution begins, and then 21 `@invariant` samples out of the 24 the run takes,
+the last at t=262.5 of 300. Not one per-ring fit, not one `log_residual`, not
+one band summary, not the `dt_cfl` and `steps` line, and not the final verdict
+line was ever written, because all of those are emitted only after the last
+sample. The `column_ratio=1` on the first line is the analytic linear-theory
+check made at construction, not a measured ratio.
+
+So there is nothing to apply the rule to and nothing to discard: the rule of
+`295e0a8` stands untouched and is applied to the relaunch, which repeats the
+same command with the same binary, the same options and ten threads.
+
+### D6 — result: void by the divergence guard, and the residual profile unread
+
+The relaunch ran to completion in **3 h 06 min 40 s** and exited 1. Its log is
+complete: 128 ring headers, 128 seed lines, 24 invariant samples, 96 per-ring
+fits, three group lines, 32 diagnostic rings and the full budget block.
+
+**The rule of `295e0a8` vetoes the reading, and this is the outcome it named in
+advance.** The per-cell normalised divergence reached
+
+| | value | bound | fraction of bound |
+|---|---:|---:|---:|
+| `div_cell_relative` | **1.35942e-11** | 1.0e-11 | **136 %** |
+
+so the one guard the declaration singled out as the risk is the one that
+failed. The declaration is explicit about what follows: *"if the per-cell
+normalised ∇·B exceeds 1.0e-11 ... then the residual profile is not read either
+and D6 yields nothing."* It is not read. **The radial period is not measured,
+and no branch is taken — not A, not B, and not C either**, because C was a
+reading, the reading of a profile that was found and deliberately left
+unexamined, and not a label for a grid that never earned one. No median, no
+ratio, no criterion error and no crest of this grid is read, exactly as the
+declaration required whatever the verdict. This is the second grid in a row to
+be voided and the second to be left unread, and the discipline is the point:
+the rule was committed before the run precisely so that three hours of
+machine time could not buy a reading the grid had not earned.
+
+#### What is recorded: the guards and the mesh
+
+| guard | D6 | bound | held? |
+|---|---:|---:|:--|
+| `div_cell_relative` | 1.35942e-11 | < 1.0e-11 | **no** |
+| `mass_residual` | -1.25986e-14 | < 1e-10 | yes |
+| `energy_residual` | 1.12054e-16 | < 1e-10 | yes |
+| core floors / repairs | 0 / 0 over 35,356 cells | 0 | yes |
+| ceilings `rho,W,sigma` | 0, 0, 0 | 0 | yes |
+| rings fitted, each band | 32 / 32, `missing`=0 | 0 missing | yes |
+| worst log residual, outer | 0.388742 | < 0.25 | no, as predicted |
+
+The last row is the guard's own scalar, the maximum over the band, and it
+is recorded here for the same reason D5's 0.251687 was: a void grid still
+reports whether each guard held. It is **not** the profile. The 32 values
+behind it were not examined, their maxima and minima were not located, and
+no spacing was computed from them, so nothing in this record can be turned
+into the period D6 was declared to measure.
+
+Mesh and budget quantities: grid 576x318 on [8,44], dθ=0.00440252, 128 rings,
+`floors_in_bands`=203,482 and `repairs_in_bands`=202,398, surface 103,148 cells
+with floor and repair energies at 4.11623e-10 and 9.02317e-10 of M0, core
+35,356 cells untouched. The global-scale divergence is **1.37536e-12 against
+D5's 1.39196e-12**, that is flat to 1.2 %, while the per-cell form rose by 75 %:
+the two measures disagree on this refinement, which is the whole reason the
+enforced bound was moved to the per-cell form.
+
+#### The divergence prediction was wrong a second time, and the calibration is worse than imprecise
+
+The declaration predicted **8.6e-12, or 9.4e-12 at the pessimistic end**. The
+measurement is 1.35942e-11, which is **1.45 to 1.58 times the predicted value**
+and on the far side of the bound. The factor 1.101 per halving of dr, carried
+over from the global-scale form, is not merely too small here:
+
+| pair | change | `div_cell_relative` | factor |
+|---|---|---:|---:|
+| D4 → D5 | dr 0.25 → 0.125 (also `bandLo` 11 → 12) | 8.5553e-12 → 7.76891e-12 | **0.908** |
+| D5 → D6 | dr 0.125 → 0.0625 | 7.76891e-12 → 1.35942e-11 | **1.750** |
+
+One halving lowers it and the next raises it by three quarters. A single
+multiplicative factor cannot describe both, so the calibration should not be
+used to predict this guard again; the D4 → D5 pair also carries the `bandLo`
+confound of E2, which is exactly the reason it cannot be used to rescue the
+factor. **This is the second erratum I owe on this quantity, after E2.** The
+committed text of `295e0a8` stands as it was written, since it was written
+before the run, and the correction belongs in the `## Errata` section as a
+dated entry whenever these results are committed.
+
+#### An instrumentation gap this run exposed
+
+`dt_cfl` and `steps` are **absent from the log**. The conservation and counter
+check throws on the divergence bound, and the dt accounting added in `45ef3ce`
+is printed after it, so the instrumentation that exists to separate the dr and
+rin effects on the step is lost on exactly the runs that fail a conservation
+guard. D5 kept its dt line only because a residual breach sets the verdict flag
+instead of throwing. The predicted `dt_cfl`=0.009721 with about 30,885 steps is
+therefore **unconfirmed**; the only support is indirect, the wall clock landing
+at 11,200 s against the 11,300 s predicted from it, 0.9 % apart. Moving the dt
+line above the conservation check is an output-only change and is not made
+here.
+
+#### What the void leaves open
+
+The question D6 was declared to answer — whether the period of the residual
+oscillation is anchored to the mesh or to the radius — is **still open, and no
+grid in hand can answer it**, since D5's profile is the only one resolved above
+Nyquist and D5 is void and unread too. What D6 adds is a hard new fact about
+the cost of asking: at dr=0.0625 on [8,44] the per-cell divergence no longer
+fits inside its bound, so this domain cannot simply be refined further. Nothing
+is launched, no bound is relaxed, and the next step is not chosen here.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
@@ -2964,3 +3080,40 @@ The bullet is left standing in the D4 section rather than edited, because it was
 written before D5 ran and the value of the record is that it shows what was
 expected. **No bound was relaxed on the strength of the wrong estimate, and
 none is relaxed now that it is known to be wrong.**
+
+### E3 — 1 December 2026. The divergence prediction written into the D6 declaration
+
+**Corrects** the last paragraph of "Guards, and the one failure that would stop
+even this reading" in `295e0a8`, which put D6's per-cell ∇·B near 8.6e-12, 86 %
+of its bound, near 9.4e-12 or 94 % at the pessimistic end, and concluded that
+"D6 probably holds this guard and holds it with little margin".
+
+**The measurement was 1.35942e-11, 136 % of the bound. The guard did not hold,
+and D6 is void and unread because of it.** The estimate was low by a factor 1.45
+to 1.58.
+
+**What this overturns is the factor, not only the number.** E2 diagnosed the
+1.101 per halving of dr as a factor carried outside its calibration; E3 is the
+measurement that shows the factor itself is unusable on this quantity, because
+the two pairs now available disagree in direction:
+
+| pair | change | per-cell ∇·B | factor |
+|---|---|---:|---:|
+| D4 → D5 | dr 0.25 → 0.125, and `bandLo` 11 → 12 | 8.5553e-12 → 7.76891e-12 | 0.908 |
+| D5 → D6 | dr 0.125 → 0.0625 | 7.76891e-12 → 1.35942e-11 | 1.750 |
+
+One halving lowers the quantity and the next raises it by three quarters. No
+single multiplicative factor fits both, so **the 1.101 is not to be used to
+predict this guard again**, and a prediction of it now requires a mechanism
+rather than a scaling. The D4 → D5 pair cannot rescue the factor either, since
+it carries the `bandLo` confound that E2 is about.
+
+**What it does not overturn.** The declaration's qualitative warning was right
+where its number was wrong: it said in advance that there was a material chance
+the guard would fail and that the run would then buy nothing readable, and that
+is what happened. No bound was relaxed to accommodate the wrong estimate and
+none is relaxed now that it is known to be wrong. D6's reading rule was applied
+exactly as committed, which is why the grid yields nothing rather than a
+weakened reading. The paragraph is left standing in the D6 declaration rather
+than edited, for the same reason as E2: it was written before the run, and its
+value as a record is that it shows what was expected.
