@@ -287,8 +287,18 @@ LimitCounts FiniteVolumeMHD::recover(std::vector<State>& states,std::vector<Magn
                 }
             }
             // Fixed D,S,B: only the energy equation is repaired here.
-            const double after=centers_[i].conserved(centers_[i].fromLocal(local),eos_)[4];
+            const auto repairedState=centers_[i].conserved(centers_[i].fromLocal(local),eos_);
+            const double after=repairedState[4];
             cells[i].repairEnergy+=(after-u[4])*volume;
+            // Diagnostics only. The line above states that the repair leaves D,
+            // S and B alone; this measures the S part of that statement instead
+            // of taking it on trust, and is expected to read zero.
+            double repairDS=0;
+            for(int d=1;d<4;++d) {
+                const double c=repairedState[d]-u[d];
+                repairDS+=c*c;
+            }
+            cells[i].repairMomentum+=std::sqrt(repairDS)*volume;
         }
         const double beforeU=local.fluid.u;
         const bool changed=applyLimits(local,limits_,perCell[i]);
@@ -308,6 +318,19 @@ LimitCounts FiniteVolumeMHD::recover(std::vector<State>& states,std::vector<Magn
             }
             perCell[i].massAdded+=(next[0]-u[0])*volume;
             perCell[i].energyAdded+=(next[4]-u[4])*volume;
+            // Diagnostics only, and read before the write below because u is a
+            // reference into states[i]. This is the momentum the limiter puts
+            // into the solution at this cell, floors and repair together: the
+            // only route by which limiter activity can reach the field, since
+            // the loop below rewrites indices 0 to 4 and never 5 to 7.
+            if (!cells.empty()) {
+                double limiterDS=0;
+                for(int d=1;d<4;++d) {
+                    const double c=next[d]-u[d];
+                    limiterDS+=c*c;
+                }
+                cells[i].limiterMomentum+=std::sqrt(limiterDS)*volume;
+            }
             for(int d=0;d<5;++d) states[i][d]=next[d];
         }
     }
@@ -338,6 +361,8 @@ void FiniteVolumeMHD::step(double dt) {
     for (auto& cell:thermal) {
         cell.floorEnergy*=0.5;
         cell.repairEnergy*=0.5;
+        cell.repairMomentum*=0.5;
+        cell.limiterMomentum*=0.5;
     }
     GRMHD_OMP_FOR
     for (int i=0;i<cells;++i) for (int c=0;c<8;++c)
@@ -348,6 +373,8 @@ void FiniteVolumeMHD::step(double dt) {
         thermalCounts_[i].repairs+=thermal[i].repairs;
         thermalCounts_[i].floorEnergy+=thermal[i].floorEnergy;
         thermalCounts_[i].repairEnergy+=thermal[i].repairEnergy;
+        thermalCounts_[i].repairMomentum+=thermal[i].repairMomentum;
+        thermalCounts_[i].limiterMomentum+=thermal[i].limiterMomentum;
     }
     first.massAdded*=0.5;
     first.energyAdded*=0.5;
@@ -438,6 +465,10 @@ std::vector<double> FiniteVolumeMHD::cellRelativeDivergences() const {
 
 void FiniteVolumeMHD::trackDivergence() {
     const DivergencePeak p=divergencePeak();
+    // Retained as computed, before the running maxima below consume it. No
+    // extra sweep and no change to either maximum.
+    lastCellRelative_=p.relative;
+    lastCellI_=p.i; lastCellJ_=p.j;
     peakDivergence_=std::max(peakDivergence_,p.absolute);
     // Same comparison std::max made, so peakCellRelative_ takes exactly the
     // values it took before; the three lines beside it record where and when

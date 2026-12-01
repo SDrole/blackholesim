@@ -580,6 +580,69 @@ void limiterExtent(const ModeTorus& setup, const FiniteVolumeMHD& run,
               << " repairs_in_bands=" << repairsBands << "\n";
 }
 
+// Output only: one line per time step, for the D8 question of
+// docs/S5_S7_VALIDATION.md. The three regions are the analytic-density split
+// audit() uses, so they never move with the solution, and the whole
+// measurement is a difference of the per-cell counters the solver already
+// keeps: nothing here is fed back into the evolution. Per step rather than per
+// sample because a sample interval of the production runs holds of order a
+// thousand steps, and a co-movement test over 24 points is not a test.
+void limiterStep(const ModeTorus& setup, const FiniteVolumeMHD& run,
+                 long long stepIndex, const std::vector<unsigned char>& regionOf,
+                 std::vector<long long>& prevFloors, std::vector<long long>& prevRepairs,
+                 std::vector<double>& prevLimiterMom, std::vector<double>& prevRepairMom) {
+    long long df[3] = {0, 0, 0}, dq[3] = {0, 0, 0};
+    double dS[3] = {0, 0, 0}, rS[3] = {0, 0, 0};
+    long long topFloors = 0;
+    int topI = -1, topJ = -1;
+    for (int j = 0; j < setup.g.nt; ++j) for (int i = 0; i < setup.g.nr; ++i) {
+        const int k = j * setup.g.nr + i;
+        const auto& e = run.thermalCounts(i, j);
+        const long long f = e.floors - prevFloors[k];
+        const long long q = e.repairs - prevRepairs[k];
+        const double m = e.limiterMomentum - prevLimiterMom[k];
+        const double w = e.repairMomentum - prevRepairMom[k];
+        prevFloors[k] = e.floors;
+        prevRepairs[k] = e.repairs;
+        prevLimiterMom[k] = e.limiterMomentum;
+        prevRepairMom[k] = e.repairMomentum;
+        const int z = regionOf[k];
+        df[z] += f;
+        dq[z] += q;
+        dS[z] += m;
+        rS[z] += w;
+        // The cell carrying the most floors of this step in the surface region,
+        // which is where D7 placed the divergence peak. Ties keep the lowest
+        // index, which is the order this loop visits them in.
+        if (z == 1 && f > topFloors) {topFloors = f; topI = i; topJ = j;}
+    }
+    const int di = run.cellRelativeNowI(), dj = run.cellRelativeNowJ();
+    // The divergence sits on a corner and the floors in a cell centre, so the
+    // two radii differ by half a cell by construction. Both are written in
+    // physical units, and the D8 thresholds are physical too: a threshold in
+    // cells would change meaning with the mesh, and the mesh is the variable
+    // the whole obstacle is about.
+    const double divR = di >= 0 ? setup.g.rmin + di * setup.dr : -1;
+    const double divTh = dj >= 0 ? setup.g.tmin + dj * setup.dth : -1;
+    const double topR = topI >= 0 ? setup.radius(topI) : -1;
+    const double topTh = topJ >= 0 ? setup.colatitude(topJ) : -1;
+    std::cout << "@limiter_step t=" << run.time() << " step=" << stepIndex
+              << " core_f=" << df[0] << " core_r=" << dq[0]
+              << " surf_f=" << df[1] << " surf_r=" << dq[1]
+              << " atm_f=" << df[2] << " atm_r=" << dq[2]
+              << " core_dS=" << dS[0] << " surf_dS=" << dS[1] << " atm_dS=" << dS[2]
+              << " core_rdS=" << rS[0] << " surf_rdS=" << rS[1] << " atm_rdS=" << rS[2]
+              << " surf_top_r=" << topR << " surf_top_th=" << topTh
+              << " surf_top_f=" << topFloors
+              << " div_now=" << run.cellRelativeDivergenceNow()
+              << " div_r=" << divR << " div_th=" << divTh;
+    if (topI >= 0 && di >= 0 && dj >= 0)
+        std::cout << " d_r=" << std::abs(topR - divR) << " d_th=" << std::abs(topTh - divTh);
+    else
+        std::cout << " d_r=-1 d_th=-1";
+    std::cout << '\n';
+}
+
 void audit(const ModeTorus& setup, const FiniteVolumeMHD& run, double mass0,
            double energy0, const LimitCounts& start, double divScale) {
     std::array<Region, 3> zones{};
@@ -685,6 +748,37 @@ struct Group {
 };
 const Group kGroups[] = {{13, 15, "inner"}, {16, 18, "middle"}, {19, 21, "outer"}};
 
+// Output only: surface floor activity per surface cell inside each reporting
+// band. Radius is the only axis on which the fit residual can be followed,
+// because the residual is measured once per ring over a gain window and has no
+// time series at all. Restricted to the surface region, since that is the
+// region the D8 question asks about, and reported per cell so that bands of
+// unequal surface area can be compared.
+void limiterBands(const ModeTorus& setup, const FiniteVolumeMHD& run) {
+    for (const auto& g : kGroups) {
+        long long cells = 0, floors = 0, repairs = 0;
+        double mom = 0;
+        for (int j = 0; j < setup.g.nt; ++j) for (int i = 0; i < setup.g.nr; ++i) {
+            const double r = setup.radius(i);
+            if (r < g.rLo || r > g.rHi) continue;
+            const double rho = setup.torus.density(r, setup.colatitude(j));
+            if (!(rho > 1e-6 && rho < .2)) continue;
+            const auto& e = run.thermalCounts(i, j);
+            ++cells;
+            floors += e.floors;
+            repairs += e.repairs;
+            mom += e.limiterMomentum;
+        }
+        std::cout << "@limiter_bands band=" << g.name
+                  << " r=[" << g.rLo << ',' << g.rHi << ']'
+                  << " surf_cells=" << cells << " surf_f=" << floors
+                  << " surf_r=" << repairs
+                  << " f_per_cell=" << (cells ? double(floors) / double(cells) : 0.0)
+                  << " dS_per_cell=" << (cells ? mom / double(cells) : 0.0)
+                  << '\n';
+    }
+}
+
 int run(const Options& opt) {
     checkLinearTheory();
     ModeTorus setup(opt.nr, opt.nt, opt.rIn, opt.rOut, opt.wedge, opt.kappa,
@@ -773,6 +867,32 @@ int run(const Options& opt) {
     // D3 and D2 diagnostics of docs/S5_S7_VALIDATION.md to bound the confound
     // instead of measuring it.
     long long stepsTaken = 0;
+    // Output only, and built once: the region mask is the analytic density, so
+    // evaluating it per cell per step would cost far more than the measurement
+    // it feeds. The per-cell counters are seeded from their current values
+    // rather than from zero, because the constructor runs one recovery before
+    // t=0 and the first step must report an increment, not a total.
+    std::vector<unsigned char> regionOf;
+    std::vector<long long> prevFloors, prevRepairs;
+    std::vector<double> prevLimiterMom, prevRepairMom;
+    if (opt.verbose) {
+        const int n = setup.g.nr * setup.g.nt;
+        regionOf.resize(static_cast<std::size_t>(n));
+        prevFloors.assign(static_cast<std::size_t>(n), 0);
+        prevRepairs.assign(static_cast<std::size_t>(n), 0);
+        prevLimiterMom.assign(static_cast<std::size_t>(n), 0.0);
+        prevRepairMom.assign(static_cast<std::size_t>(n), 0.0);
+        for (int j = 0; j < setup.g.nt; ++j) for (int i = 0; i < setup.g.nr; ++i) {
+            const int k = j * setup.g.nr + i;
+            const double rho = setup.torus.density(setup.radius(i), setup.colatitude(j));
+            regionOf[k] = static_cast<unsigned char>(rho >= .2 ? 0 : (rho > 1e-6 ? 1 : 2));
+            const auto& e = solver.thermalCounts(i, j);
+            prevFloors[k] = e.floors;
+            prevRepairs[k] = e.repairs;
+            prevLimiterMom[k] = e.limiterMomentum;
+            prevRepairMom[k] = e.repairMomentum;
+        }
+    }
     for (int step = 1; step <= opt.samples; ++step) {
         const double end = opt.time * step / opt.samples;
         // The twin must follow the same time steps, otherwise the difference
@@ -782,6 +902,9 @@ int run(const Options& opt) {
             solver.step(dt);
             twin.step(dt);
             ++stepsTaken;
+            if (opt.verbose)
+                limiterStep(setup, solver, stepsTaken, regionOf, prevFloors,
+                            prevRepairs, prevLimiterMom, prevRepairMom);
         }
         for (auto& ring : rings) sample(ring, solver, twin, solver.time());
         if (opt.verbose) {
@@ -977,6 +1100,7 @@ int run(const Options& opt) {
               << " dt_mean=" << (stepsTaken ? solver.time() / double(stepsTaken) : 0.0)
               << "\n";
     if (opt.verbose) limiterExtent(setup, solver, opt.measureLo, opt.measureHi);
+    if (opt.verbose) limiterBands(setup, solver);
     audit(setup, solver, m0, e0, counts0, divScale);
     std::cout << "seconds=" << seconds << " verdict=" << (ok ? "pass" : "fail") << "\n";
     return ok ? 0 : 1;

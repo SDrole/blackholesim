@@ -15,6 +15,19 @@ public:
     struct ThermalCounts {
         long long floors=0, repairs=0;
         double floorEnergy=0, repairEnergy=0;
+        // Momentum the limiter rewrites, diagnostics only. repairMomentum is
+        // the change made by the energy repair itself, which recover() holds to
+        // D, S and B fixed and which is therefore expected to be zero; it is
+        // measured rather than assumed. limiterMomentum is the change made at
+        // the state writeback, which covers the floors and the repair together.
+        // Both are the Euclidean norm of the change in the three coordinate
+        // components of the densitised momentum, weighted by cell volume as the
+        // two energies above are. A coordinate-component norm is not an
+        // invariant: these are fit to be compared with each other across
+        // regions and times, which is what the D8 reading rule of
+        // docs/S5_S7_VALIDATION.md asks of them, and not to be quoted as a
+        // physical momentum.
+        double repairMomentum=0, limiterMomentum=0;
     };
     using Profile=std::function<MagneticPrimitive(double,double)>;
     using LocalSource=std::function<MHDState(const MagneticPrimitive&)>;
@@ -48,6 +61,13 @@ public:
     int peakCellRelativeJ() const {return peakCellJ_;}
     double peakCellRelativeTime() const {return peakCellTime_;}
     std::vector<double> cellRelativeDivergences() const;
+    // The same per-cell measure at the current step only, instead of the
+    // running maximum above, with the corner that holds it. trackDivergence()
+    // already computes both at every step and keeps only the maximum, so
+    // retaining them costs no extra sweep over the mesh.
+    double cellRelativeDivergenceNow() const {return lastCellRelative_;}
+    int cellRelativeNowI() const {return lastCellI_;}
+    int cellRelativeNowJ() const {return lastCellJ_;}
     double time() const {return time_;}
     double mass() const;
     double energy() const;
@@ -84,6 +104,8 @@ private:
     double time_=0,peakDivergence_=0,peakCellRelative_=0;
     int peakCellI_=-1,peakCellJ_=-1;
     double peakCellTime_=-1;
+    double lastCellRelative_=0;
+    int lastCellI_=-1,lastCellJ_=-1;
     std::vector<State> state_;
     std::vector<MagneticPrimitive> primitives_;
     std::vector<KerrMHDPoint> centers_,xFaces_,yFaces_;
