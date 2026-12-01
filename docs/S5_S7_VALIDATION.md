@@ -4579,6 +4579,130 @@ minutes. T3 costs nothing. The two previous declarations misjudged their own
 cost in opposite directions, so these are given as estimates and no threshold
 depends on them.
 
+### D11 — result: the corner follows the taper's density contour, and refining θ makes it worse
+
+Three runs on the binary at `8e3a91c` against the declaration at `c4837ee`, at
+ten threads: 45.16 s, 159.10 s and 89.09 s, 293.4 s in all, each inside five
+minutes and close to the 37, 150 and 83 s declared. All three read
+`verdict=pass`. No branch is void: every run reached its audit.
+
+#### T1 — refinement in θ: branch **A3**
+
+| `nt` | dθ | steps | `div_cell_relative` | peak ρ | peak θ | j | step-1 value |
+|---|---|---|---|---|---|---|---|
+| 212 | 0.00660377 | 2,088 | 1.1846e-12 | 0.0939574 | 1.12174 | 38 | 4.66597e-13 |
+| 318 | 0.00440252 | 2,856 | 2.09072e-12 | 0.104821 | 2.01985 | 261 | 1.09649e-12 |
+| 424 | 0.00330189 | 3,648 | 2.42434e-12 | 0.0796163 | 2.04297 | 355 | 9.47586e-13 |
+
+The fit gives **a = −1.0573 with R² = 0.9486**. a ≤ −0.5, so **branch A3 is
+taken: the peak grows as θ is refined**, close to 1/dθ. This is the branch the
+declaration called the alarming one.
+
+**The exponent conflates dθ with the step count, and the declaration failed to
+see it.** The CFL step is proportional to dθ, so refining θ raises N in
+proportion — 2,088, 2,856, 3,648 — and with three points the two variables are
+collinear and cannot be separated. The defect is recorded as erratum E7. The
+branch survives it, and the bound is worth stating because it is what makes the
+branch safe: if the **entire** rise were the body's N^0.41 accumulation measured
+in D10, a factor 1.76 in N would give 1.257, while the observed rise over the
+factor-2 refinement is 2.047. Removing the largest N contribution the data
+permit leaves 1.628, an effective exponent of **−0.703**, still past the −0.5
+that A3 requires. A3 is taken on the rule as written and is not reversed by its
+own confound.
+
+The step-1 value, which carries no N at all, is recorded without a branch: it
+rises by 2.031 between `nt` = 212 and 424, an exponent of −1.022 over the same
+factor-2 refinement, but non-monotonically, falling by 0.86 from `nt` = 318 to
+424. The N-free probe therefore agrees with A3 between the extremes and does not
+support a clean power law across the middle.
+
+The peak's density stays in the taper window at all three resolutions, 0.0940,
+0.1048 and 0.0796, and the hemisphere alternates — north at `nt` = 212, south at
+318 and 424 — while j takes 38, 261 and 355. Nothing is pinned but the density.
+
+#### T2 — shifting the mesh under the taper: branch **B1**
+
+At `--wedge 0.71`, dθ becomes 0.00446541 and every θ corner moves. The peak
+reads r = 19, θ = 2.0352, **ρ = 0.0849493**, `region=surface envelope=1 ramp=no`,
+with `div_cell_relative = 1.9673e-12`. The implied index is **j = 263.000**,
+exactly three cells from the baseline's 261, and the colatitude has moved by
+0.0153 rad while the density stayed inside [0.03, 0.12].
+
+ρ is in the window and j ≠ 261, so **branch B1 is taken: the corner follows the
+density contour and not the mesh index.** This is H1's central prediction and it
+is confirmed by measurement rather than by argument. It also refutes H5 by
+measurement: no account in which a cell index or a distinguished colatitude sets
+the location survives a test in which the mesh moved and the density did not.
+
+Taken with T1, the two tests say different things about the same corner and both
+are needed. **Where** it sits is set by the taper's density contour. **How large**
+it is gets worse as the θ mesh is refined. Those are consistent: a cancellation
+error in a band of fixed physical width is sampled by more cells as dθ falls,
+and the error per corner does not fall with it.
+
+#### T3 — the outer band against the divergence: branch **C2**, on both grids
+
+| | D9, `nr`=288 | D8 = D4, `nr`=144 |
+|---|---|---|
+| fitted rings | 48 | 24 |
+| r_peak / r_late | 18.25 / 19.625 | 18.5 / 20 |
+| worst ring | r = 19.5625, 0.251687 | r = 20.125, 0.20503 |
+| distance from r_late | 0.0625 = **0.50 cells** | 0.125 = **0.50 cells** |
+| c_d, residual against distance to peak | −0.4635 | −0.5639 |
+| **c_r, residual against radius, control** | **+0.8579** | **+0.9019** |
+| branch | **C2** | **C2** |
+
+The control wins on both grids and wins decisively: the residual's correlation
+with radius alone, +0.86 and +0.90, is far stronger than its correlation with
+distance to the divergence corner, −0.46 and −0.56. **No co-location is
+claimed.** The monotone radial trend in the residual — the fitted ratio drifts
+from 1.043 at r = 14.2 to 0.847 at r = 20.9 — accounts for the apparent
+proximity, and the conjecture that the outer band fails near the divergence peak
+is not supported by the rings taken together.
+
+What the rule requires recording, and what it did not anticipate: the
+worst-residual ring is **half a cell** from the late-time divergence corner on
+**both** grids, 0.0625 against dr = 0.125 and 0.125 against dr = 0.25. Half a
+cell is exactly the offset between a cell centre and its own face, so on each
+grid independently the worst-residual cell's outer face **is** the divergence
+corner. The declaration provided for recording "a single coincidence" and there
+are two, each exact. This is not grounds to override C2: the control was
+declared in advance precisely so that a striking detail could not be promoted
+over the global pattern, and the global pattern says radius. It is grounds to
+declare a different test — one that compares a ring's residual with the
+divergence at that ring rather than with a distance, which no log currently
+carries — and that test has not been written.
+
+#### What D11 settles, and what follows for the bound
+
+**The cause's location is settled.** The divergence guard's quantity sits where
+the latitude taper of the vector potential is in transition, on the density
+contour ρ ≈ 0.08 to 0.105, in whichever hemisphere and at whatever cell index the
+mesh happens to put it. Across D7, D8, D9, both D10 runs and the four
+configurations here, that is now 168 of 168 samples inside a window the taper
+alone defines, with the mesh moved under it once and the θ resolution changed
+twice. H1 stands; H5 is refuted by measurement; H4 was rejected on the record;
+H2 is H1's mechanism and is not separated from it by these tests; H3 is neither
+supported nor excluded, the peak's density staying interior to the window at
+0.0796 to 0.1048 while the nearer kink sits at 0.12.
+
+**The direction of the error is settled and it is the wrong one.** Refining θ
+makes it worse, at between dθ^-0.70 and dθ^-1.06. E3 already recorded that
+refining r is not monotone, 8.5e-12, 7.8e-12 then 1.36e-11 at `nr` = 144, 288,
+576, with the last past the bound. There is therefore **no refinement path to
+the bound in either mesh direction**, and the declaration fixed in advance what
+that means: the construction has to change, not the bound. The per-cell limit
+stays at 1.0e-11.
+
+**What is not settled.** No mechanism is demonstrated. H1 says the taper's
+gradient enters both stored components and must cancel in the divergence, and
+every positional fact agrees with it, but agreement of position is not a
+demonstration of arithmetic. Separating H1 from H2, and testing H3, requires
+reading the initial state's divergence against the taper's own derivatives, and
+that is a measurement of the construction rather than of a run. D11 also says
+nothing about the outer band: C2 withdraws the only candidate it had, and the
+blocker stands exactly where D9 left it.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
@@ -4880,4 +5004,37 @@ read from and state what that line reports, because `@div_peak` and
 both the declared and the intended reading, so branch M stands by the rule as
 committed. The declaration is left standing rather than rewritten, for the same
 reason as E2, E3, E4 and E5: it was committed before the run, and what it got
+wrong is part of the record.
+
+### E7 — 1 December 2026. The D11 reading rule made its two variables collinear
+
+The D11 declaration at `c4837ee` fits the relative divergence against dθ over
+three resolutions and reads a power-law exponent from it. The time step is set
+by the CFL condition and is proportional to dθ, so refining θ raises the step
+count in the same proportion: 2,088, 2,856 and 3,648 for `nt` = 212, 318 and
+424. D10 had already established, and this document already records, that the
+divergence accumulates with the step count. The declared fit therefore measures
+dθ and N together, and with three collinear points it cannot separate them. The
+rule should have held N fixed, which on this solver means shortening `--time` as
+`nt` rises, or should have read the step-1 value, which carries no N at all and
+was available in the same logs.
+
+**The branch does not move and is not rescued by argument.** Branch A3 requires
+an exponent at or below −0.5. The fit gives −1.0573. Attributing to N the
+largest share the data permit, the whole of D10's N^0.41, removes a factor 1.257
+from an observed 2.047 and leaves an effective exponent of −0.703, still past the
+threshold. A3 stands on the rule as committed, and would stand on the corrected
+rule as well.
+
+This is the third rule in four measurements with a defect of its own: E5
+recorded an instrument aimed at the wrong region, E6 a threshold finer than its
+instrument's precision and a quantity read from the wrong line, and this one a
+fit whose regressors are not independent. The three are different mistakes with
+one shape: each declared a quantity without checking what else moves when it
+moves. The practice that would have caught all three is to write down, beside
+each declared quantity, what is held fixed while it varies — and that is now
+part of what a declaration in this document has to contain.
+
+**The declaration is left standing rather than rewritten**, for the same reason
+as E2, E3, E4, E5 and E6: it was committed before the runs, and what it got
 wrong is part of the record.
