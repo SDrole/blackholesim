@@ -498,6 +498,20 @@ struct Region {
 };
 constexpr const char* regionNames[] = {"core", "surface", "atmosphere"};
 
+// Upper quantile of an already sorted sample, nearest rank. Reported beside the
+// maximum because a bound on a maximum cannot be interpreted without it: a
+// maximum that grows while the body of the distribution stands still is a tail
+// event, and a maximum that grows with the whole distribution is something
+// else. Neither this function nor its callers change the enforced bound, which
+// stays the maximum.
+double quantileOfSorted(const std::vector<double>& v, double q) {
+    if (v.empty()) return 0;
+    const auto n = static_cast<double>(v.size());
+    auto k = static_cast<std::size_t>(q * n);
+    if (k >= v.size()) k = v.size() - 1;
+    return v[k];
+}
+
 // Scale against which the discrete divergence must be read. The diagnostic in
 // FiniteVolumeMHD differences the densitised field and divides by the mesh
 // spacing, so its absolute value grows like 1/(dr dtheta) at fixed field: the
@@ -786,6 +800,45 @@ int run(const Options& opt) {
                       << (divScale > 0 ? solver.peakDivergence() / divScale
                                        : solver.peakDivergence())
                       << " div_cell_relative=" << solver.peakCellRelativeDivergence()
+                      << '\n' << std::flush;
+            // WHERE the running maximum above was reached, and the whole
+            // instantaneous distribution it is a maximum of. Both are output
+            // only: the bound enforced by audit() is untouched, and so is every
+            // value any earlier run reported. r and theta are the corner, which
+            // sits on a cell interface, not a cell centre. The max on the
+            // quantile line is the INSTANTANEOUS peak of this sample, while
+            // div_cell_relative above is the running maximum over the whole run
+            // so far, so the two agree only on the sample that last raised it.
+            const int pi_ = solver.peakCellRelativeI();
+            const int pj_ = solver.peakCellRelativeJ();
+            if (pi_ >= 0 && pj_ >= 0) {
+                const double pr = setup.g.rmin + pi_ * setup.dr;
+                const double pth = setup.g.tmin + pj_ * setup.dth;
+                const double prho = setup.torus.density(pr, pth);
+                const double envelope = setup.radialBand(pr);
+                std::cout << "@div_peak t=" << solver.time()
+                          << " r=" << pr << " theta=" << pth
+                          << " z=" << properHeight(pr, pth)
+                          << " rho=" << prho
+                          << " region="
+                          << regionNames[prho >= .2 ? 0 : (prho > 1e-6 ? 1 : 2)]
+                          << " envelope=" << envelope
+                          << " ramp="
+                          << (envelope <= 0 ? "outside"
+                              : (envelope >= 1 ? "no"
+                                 : (pr < setup.bandLo ? "inner" : "outer")))
+                          << " i=" << pi_ << " j=" << pj_
+                          << " set_t=" << solver.peakCellRelativeTime() << '\n';
+            }
+            std::vector<double> spread = solver.cellRelativeDivergences();
+            std::sort(spread.begin(), spread.end());
+            std::cout << "@div_quantiles t=" << solver.time()
+                      << " corners=" << spread.size()
+                      << " q50=" << quantileOfSorted(spread, 0.50)
+                      << " q90=" << quantileOfSorted(spread, 0.90)
+                      << " q99=" << quantileOfSorted(spread, 0.99)
+                      << " q999=" << quantileOfSorted(spread, 0.999)
+                      << " max=" << (spread.empty() ? 0.0 : spread.back())
                       << '\n' << std::flush;
         }
         if (liveDiagnostics()) {

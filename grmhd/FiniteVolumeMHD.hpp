@@ -36,6 +36,18 @@ public:
     // See divergencePeak() in the source for why the distinction matters on a
     // mesh refined in one direction only.
     double peakCellRelativeDivergence() const {return peakCellRelative_;}
+    // Diagnostics only: neither of the three below touches the evolution, and
+    // the enforced bound stays the maximum above. They answer what a bound on a
+    // maximum cannot answer on its own. The first two give the corner WHERE
+    // that running maximum was reached and the time at which it was last
+    // raised, which no output recorded before and which the D6 diagnosis of
+    // docs/S5_S7_VALIDATION.md therefore had to leave open. The third hands
+    // back the whole instantaneous distribution the peak is a maximum of, so
+    // that a tail event can be told from a drift of the distribution itself.
+    int peakCellRelativeI() const {return peakCellI_;}
+    int peakCellRelativeJ() const {return peakCellJ_;}
+    double peakCellRelativeTime() const {return peakCellTime_;}
+    std::vector<double> cellRelativeDivergences() const;
     double time() const {return time_;}
     double mass() const;
     double energy() const;
@@ -47,8 +59,11 @@ public:
 private:
     using State=std::array<double,8>;
     int index(int i,int j) const;
-    struct DivergencePeak {double absolute=0,relative=0;};
-    DivergencePeak divergencePeak() const;
+    struct DivergencePeak {double absolute=0,relative=0; int i=-1,j=-1;};
+    // With samples non-null, every corner the measure admits is appended to
+    // it. The sweep itself is unchanged, so the peak it returns is the same
+    // value either way.
+    DivergencePeak divergencePeak(std::vector<double>* samples=nullptr) const;
     void trackDivergence();
     // Threads are worth their overhead only on the two-dimensional grids,
     // and the periodic column and the azimuthal ring must stay serial:
@@ -67,6 +82,8 @@ private:
     LocalSource columnSource_;
     bool doubleRepairHeating_=false;
     double time_=0,peakDivergence_=0,peakCellRelative_=0;
+    int peakCellI_=-1,peakCellJ_=-1;
+    double peakCellTime_=-1;
     std::vector<State> state_;
     std::vector<MagneticPrimitive> primitives_;
     std::vector<KerrMHDPoint> centers_,xFaces_,yFaces_;

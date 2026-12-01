@@ -377,7 +377,7 @@ void FiniteVolumeMHD::advanceTo(double end) {
 // direction. Dividing the peak divergence by a maximum scale taken over the
 // whole mesh is not invariant: when the two maxima sit in different cells, the
 // ratio grows as 1/dx under radial refinement for a purely arithmetic reason.
-FiniteVolumeMHD::DivergencePeak FiniteVolumeMHD::divergencePeak() const {
+FiniteVolumeMHD::DivergencePeak FiniteVolumeMHD::divergencePeak(std::vector<double>* samples) const {
     DivergencePeak out{};
     if (ny_==1) return out; // Bx constant by the constructor and identically zero normal flux.
     const int start=centers_.empty()?0:1;
@@ -415,17 +415,36 @@ FiniteVolumeMHD::DivergencePeak FiniteVolumeMHD::divergencePeak() const {
         // A field-free corner has no scale and is skipped rather than made 0/0,
         // and so is a corner below the floor declared above.
         const double scale=sx/dx_+sy/dy_;
-        if (scale>0 && scale>=cornerFloor)
-            out.relative=std::max(out.relative,std::abs(div)/scale);
+        if (scale>0 && scale>=cornerFloor) {
+            const double rel=std::abs(div)/scale;
+            // Same comparison std::max made, so the value is unchanged; the
+            // indices simply record which corner won it.
+            if (rel>out.relative) {out.relative=rel; out.i=i; out.j=j;}
+            if (samples) samples->push_back(rel);
+        }
     }
     return out;
 }
 
 double FiniteVolumeMHD::divergence() const {return divergencePeak().absolute;}
 
+std::vector<double> FiniteVolumeMHD::cellRelativeDivergences() const {
+    std::vector<double> all;
+    if (nx_>1 && ny_>1)
+        all.reserve(static_cast<size_t>(nx_-1)*static_cast<size_t>(ny_-1));
+    divergencePeak(&all);
+    return all;
+}
+
 void FiniteVolumeMHD::trackDivergence() {
     const DivergencePeak p=divergencePeak();
     peakDivergence_=std::max(peakDivergence_,p.absolute);
-    peakCellRelative_=std::max(peakCellRelative_,p.relative);
+    // Same comparison std::max made, so peakCellRelative_ takes exactly the
+    // values it took before; the three lines beside it record where and when
+    // the running maximum was last raised.
+    if (p.relative>peakCellRelative_) {
+        peakCellRelative_=p.relative;
+        peakCellI_=p.i; peakCellJ_=p.j; peakCellTime_=time_;
+    }
 }
 }
