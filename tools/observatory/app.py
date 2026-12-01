@@ -117,7 +117,7 @@ class Observatory:
         left=tk.Frame(body,bg=PANEL,padx=8,pady=10)
         right=tk.Frame(body,bg=BG,padx=9)
         body.add(left,weight=0);body.add(right,weight=1)
-        label(left,"Campagne",14,bold=True).pack(fill="x",padx=4)
+        label(left,"Campaign",14,bold=True).pack(fill="x",padx=4)
         self.campaign=label(left,"",9,MUTED);self.campaign.pack(fill="x",padx=4,pady=(1,8))
         self.jobs=ttk.Treeview(left,show="tree",selectmode="browse",height=14)
         self.jobs.column("#0",width=230,minwidth=155,stretch=True)
@@ -144,7 +144,7 @@ class Observatory:
             self.tabs.add(page,text=title)
         self.tabs.bind("<<NotebookTabChanged>>",lambda _:self.refresh(True))
         ctrl=tk.Frame(live,bg=PANEL);ctrl.pack(fill="x",pady=(0,6))
-        label(ctrl,"Courbes",12,bold=True).pack(side="left",padx=(0,10))
+        label(ctrl,"Curves",12,bold=True).pack(side="left",padx=(0,10))
         self.metric=ttk.Combobox(ctrl,state="readonly",width=30);self.metric.pack(side="left",fill="x",expand=True)
         self.metric.bind("<<ComboboxSelected>>",self.choose_curve)
         self.axis=label(ctrl,"",9,MUTED);self.axis.pack(side="right",padx=5)
@@ -385,7 +385,7 @@ class Observatory:
             self.refresh(True)
 
     def export(self):
-        path=filedialog.asksaveasfilename(defaultextension=".log",initialfile="blackholesim-campagne.log",
+        path=filedialog.asksaveasfilename(defaultextension=".log",initialfile="blackholesim-campaign.log",
                                           filetypes=[("Log","*.log"),("Text","*.txt")])
         if not path:return
         try:

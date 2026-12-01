@@ -73,7 +73,7 @@ class Worker:
         now=time.monotonic()
         if self.log:
             try:
-                self.log.write(f"{now-self.started:10.3f}  {key or 'campagne'}  {kind}  {value}\n")
+                self.log.write(f"{now-self.started:10.3f}  {key or 'campaign'}  {kind}  {value}\n")
             except OSError as exc:
                 self.events.put(("notice","","Log on disk: "+str(exc),now))
                 self.log.close()
