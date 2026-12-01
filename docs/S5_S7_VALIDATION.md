@@ -3676,6 +3676,172 @@ table above**; it requires a new declaration, with the atmosphere's position
 instrumented and with thresholds that do not assume activity where this run
 shows none.
 
+### D9 — declared before being launched
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 8 --rout 44 --nr 288 --time 300 --tolerance 0.15 --verbose
+```
+
+**Exactly D7's command on exactly D7's grid**, nr=288, dr=0.125, with the floor
+maximum of every region instrumented. D8 refuted the surface as a candidate on
+its own grid and left the atmosphere, which rewrote 153 times more momentum,
+with no position recorded. E5 records both the refutation and the defect. D9
+puts to the atmosphere the two questions D8 could only put to the surface, on a
+finer grid, and it fixes the rule defects E5 names before asking anything.
+
+**Why D7's grid.** Its log is complete on disk, so the identity control runs
+character for character; it is the grid on which the divergence growth was
+measured quantile by quantile, so the time axis of Question 6 is comparable
+with a measurement already published; and it carries no `bandLo` confound,
+unlike D8. The cost is that dr=0.125 doubles the step count against D8.
+
+#### What is instrumented, all output only
+
+Verified before launch by the five-configuration protocol after a clean
+rebuild, and CTest 20 of 20, at `8e3a91c`. Per time step, under `--verbose`:
+
+* floors and repairs for each of the three audit regions, and **the momentum
+  those operations rewrite** for each, as two separate accumulators so that the
+  repair's own contribution is never conflated with the writeback's — already
+  present since `6e40e41`;
+* **the position of the floor maximum of each region**, its floor count, and its
+  separation from the instantaneous divergence peak in radius and colatitude, in
+  physical units — new at `8e3a91c`;
+* the instantaneous divergence peak and its corner.
+
+**The enforced bound stays the maximum at 1.0e-11 and the residual limit stays
+0.25.** No band is narrowed, no run shortened, no fit window touched.
+
+#### The reading rule, fixed here so no freedom is left afterwards
+
+**Identity control, first.** D9 must reproduce D7. The 25 `div_cell_relative`
+values, the `dt_cfl` and `steps` line, the three `worst_log_residual` values and
+all 48 `fit` lines must be **identical to D7's, character for character**, and
+so must every other line outside the new line types and the wall-clock line.
+**No permutation is expected or allowed this time**: D7 ran after `c144861`, so
+its `dt_cfl` line already sits where this binary puts it, and the control is
+therefore stricter than D8's. Any difference in any value voids D9 and
+**nothing whatever is read**.
+
+**Core cross-check, second.** The audit asserts zero floors and repairs in the
+core. The core's floor maximum must therefore read `core_f=0` and
+`core_r=core_th=-1` at **every one of the roughly 24,960 steps**. A single step
+where it does not contradicts the audit's own counter, and then D9 is void and
+the disagreement is diagnosed before anything else is run. This is a new
+counter-test that the earlier instrumentation could not perform.
+
+**Inherited discipline.** D9 reproduces D7, which reproduces D5, and **D5 was
+void by the guard declared for it**. So D9's medians are D5's medians, which are
+void and unread: no median, no ratio, no criterion error and no crest is read,
+and **no reading of criterion A is taken from D9** in either direction. The
+residual guard will breach at 0.251687 exactly as D5's and D7's did: expected,
+declared, and without effect on the readings below. Every other guard remains a
+veto on them: per-cell ∇·B above 1.0e-11, a mass or energy residual above 1e-10,
+any floor, repair or ceiling in the core, or any band with `missing` > 0, and
+nothing is read.
+
+##### How a zero or an undefined ratio is read
+
+E5 records that the D8 rule reached its decisive branch by default because it
+had assumed its quantities were non-zero. This clause removes that failure mode
+for **every ratio defined below, without exception**. Each ratio has the form
+x(final)/x(third). Before it is formed, the two values are inspected and one of
+four cases is recorded:
+
+* **both zero** — x(third) = 0 and x(final) = 0. The ratio is **not formed**.
+  It is read as **did not grow**, and this is a positive finding rather than an
+  inapplicability: a quantity absent from both windows cannot follow anything
+  in them.
+* **appears** — x(third) = 0 and x(final) > 0. The ratio is reported as
+  unbounded and read as **grew**. An unbounded ratio can satisfy no bounded
+  proportion test, so wherever a proportion is required it counts as failing it.
+* **disappears** — x(third) > 0 and x(final) = 0. The ratio is 0 and read as
+  **did not grow**.
+* **both positive** — the ratio is formed and used as written.
+
+**No branch below may be reached by default.** Each question's branches are
+exhaustive over these four cases crossed with the declared thresholds, and every
+case is mapped to a branch here rather than left to a catch-all.
+
+##### Question 6 — does the atmosphere follow the divergence in time?
+
+The third quarter is t ∈ [150, 225) and the final quarter t ∈ [225, 300], the
+windows D7 and D8 used. Let **m** be the mean over the steps of a quarter of the
+instantaneous per-corner relative ∇·B peak, **a** the atmosphere floor count of
+a quarter divided by its number of steps, and **p** the atmosphere writeback
+momentum of a quarter divided by its number of steps. Write
+g_div = m(final)/m(third), g_atmf = a(final)/a(third) and
+g_atmp = p(final)/p(third).
+
+**g_atmp selects the branch, and g_atmf is recorded beside it without selecting
+anything.** The reason is a measurement, not a preference: D8 established that
+the energy repair moves 6.8e-10 of the momentum the writeback moves, so the
+floors move all of it, and momentum is the only quantity by which limiter
+activity can reach the field at all. A count of floors says how often; the
+momentum says how much. The divergence is strictly positive at every step, so
+g_div is always in the **both positive** case.
+
+* **S — the atmosphere tracks the divergence.** g_div ≥ 1.2, g_atmp ≥ 1.2, and
+  the two agree to within a factor 1.5, that is 1/1.5 ≤ g_atmp/g_div ≤ 1.5.
+* **T — it grows, out of proportion.** g_div ≥ 1.2 and g_atmp ≥ 1.2 but outside
+  that factor. The **appears** case lands here, since an unbounded ratio fails
+  every bounded proportion test.
+* **U — the divergence grows and the atmosphere does not.** g_div ≥ 1.2 and
+  g_atmp ≤ 1.0. The **both zero** and **disappears** cases land here, both being
+  read as did not grow. This is a refutation on the temporal axis and is to be
+  recorded as readily as S.
+* **W — the atmosphere rises weakly.** g_div ≥ 1.2 and 1.0 < g_atmp < 1.2. A
+  rise below the threshold set for growth; recorded as such, no attribution.
+* **V — the divergence does not grow.** g_div < 1.2. Then this grid shows no
+  late growth to follow, which contradicts the quantile measurement published
+  for D7 on this same grid, and the disagreement is the reading; all three
+  ratios are reported and no attribution is made.
+
+Exactly one of S, T, U, W, V applies to every possible pair of values.
+
+##### Question 7 — does the atmosphere follow the divergence in space?
+
+Over the steps of the final quarter, let φ be the fraction in which the
+atmosphere's floor maximum lies within **|Δr| ≤ 1.0 and |Δθ| ≤ 0.05 rad** of
+the corner holding the instantaneous divergence peak, counted over the steps in
+which the atmosphere floor increment is non-zero. The thresholds are physical
+and are the ones Question 4 of D8 used, so the two runs are comparable. At
+dr=0.125 they are 8 cells radially and about 11 in θ.
+
+* **X — co-located.** φ ≥ 0.5.
+* **Y — not co-located.** φ ≤ 0.1.
+* **Z — intermediate.** 0.1 < φ < 0.5. Recorded as such, no attribution.
+
+**The zero case is declared here and is not an inapplicability.** If no step of
+the final quarter has a non-zero atmosphere floor increment, **branch Y is
+taken**, because an activity that never fires in the window cannot be
+co-located with anything in it. D8's Question 4 declared inapplicability in this
+situation and thereby decided nothing; that is the defect E5 records and this
+clause is its correction. The count of contributing steps is reported in every
+case, and where it is below 20 the branch is recorded with that count beside it
+and is not used to overturn a measurement taken on a larger sample.
+
+##### Recorded without a branch
+
+Three quantities are written down and no branch depends on them, so that a
+future declaration can be built on measurement rather than on assumption: the
+first and last step carrying surface floor activity, to see whether D8's cutoff
+at t = 30.45 is a property of the solution or of dr=0.25; the eight-interval
+table of floors, momentum and mean divergence peak by region; and the ratio of
+repair momentum to writeback momentum per region, which D8 measured at 6.8e-10
+and which should hold here.
+
+**Nothing in this rule relaxes a bound, reads a median, narrows a band,
+shortens a run or touches a fit window.**
+
+#### Cost
+
+D7 was timed at **4,567.14 s** at ten threads on 91,584 cells and 24,960 steps.
+D8 added 70.19 s to D4 for 1.0e9 per-step cell visits; this grid needs 2.29e9,
+so expect about 161 s for the sweep, plus the second output line, about 13 MB
+of log in all. Expect **4,750 to 5,000 s, 79 to 83 min**. The clean rebuild and
+the five-configuration pass add about eight minutes and are already spent.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
