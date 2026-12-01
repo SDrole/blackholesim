@@ -4211,6 +4211,184 @@ overestimated its own cost by about 200 s by extrapolating linearly from a
 smaller grid, so this estimate is given as a range and is not a threshold on
 anything.
 
+### D10 — result: the body of the field is round-off, the maximum the guard reads is not
+
+Both runs completed at ten threads on the binary at `8e3a91c` against the
+declaration at `5db13a7`, in **83.98 s** and **89.51 s**, 173.5 s for the pair,
+just under the 180 to 260 s declared. `verdict=pass` on both. Identical
+`dt_cfl=0.0175347 steps=2856 dt_mean=0.017507`, 5,877 lines each.
+
+#### The premise guards
+
+**Guard 1 passed: the perturbation reached the state.** With the wall-clock line
+removed, **5,683 of 5,876 lines differ** — 2,817 `@limiter_step`, 2,817
+`@limiter_pos`, all 24 `@div_quantiles`, 23 of 24 `@invariant`, the seed echo and
+the audit line. Branch V1 is not reached.
+
+**Guard 2 did not fire, but it could not have.** `max_gain` reads
+**2.18871 / 1.8269 / 1.58762** on inner, middle and outer in *both* runs,
+identical on every printed digit. The guard as declared tests a relative
+difference against 1e-6, and the output carries six significant digits, so the
+threshold is finer than the instrument: agreement to all printed digits bounds
+the difference only at about 5e-6. This is a defect of the rule and is recorded
+as erratum E6. The premise it was meant to establish is established anyway, and
+far more tightly, by three facts the rule did not anticipate:
+
+- the floor and repair counts are **integers and identical**: core 0 and 0,
+  surface 1,462 and 214, atmosphere 194 and 0, in both runs. Threshold
+  crossings that discrete cannot agree exactly across a decorrelated solution;
+- `added_E/M0 = 5.58439e-11` and `boundary_E/M0 = 0.000220283` agree on every
+  printed digit, while `mass_residual` (-9.03717e-15 against -9.73727e-15) and
+  `energy_residual` do not, which is the expected signature: the solution
+  integrals agree, the round-off residues do not;
+- the run's own `max_gain = 2.18871` **bounds** the amplification of the seed
+  perturbation. A relative 9.88e-16 applied to the mode can reach at most
+  2.2e-15 relative over this window. The premise is not assumed, it is bounded
+  by a measurement.
+
+**Guard 3 not reached:** `max(24,P0) = 2.09072e-12` and
+`q50(24,P0) = 2.18526e-15`, both non-zero, so branch Z does not apply and the
+ratios are formed as written.
+
+#### The quantities of the rule
+
+| | value | |
+|---|---|---|
+| **κ** | **24 / 24 = 1.0000** | the peak corner is the same in P0 and P1 at every sample |
+| **δ** | **1.2914e-04** | m(P0) = 2.09072e-12, m(P1) = 2.09099e-12 |
+| **ρ** | **7.7382e-03** | q50 = 2.18526e-15 against 2.16835e-15 |
+| **p_s** | **0.40596 ± 0.04065** | inside the declared window [0.30, 0.70] |
+
+κ ≥ 0.75 and δ > 1e-6. **Branch M is taken: the corner is pinned and its value
+is not.** Branch R is excluded by κ, branch D by δ, branch W by κ, and X is not
+reached. M's declared reading is that the location is set by the scheme while
+the magnitude carries round-off, that both ingredients are present, and that
+neither hypothesis holds alone.
+
+#### What κ = 1 actually means, which is stronger than the rule asked
+
+The declaration aimed κ at the `@div_peak` line. That line reports the corner of
+the **running maximum**, which by construction changes rarely, so κ = 1 would
+have been nearly automatic and the test as written was weaker than intended.
+This too is recorded as E6. The instrument added at `8e3a91c` happens to carry
+the **instantaneous** peak position per step, which lets the stronger version be
+measured, and it gives the same answer in a far more demanding form:
+
+- the instantaneous peak sits at the **same (r, θ) at all 2,856 steps of both
+  runs**, 2,856 / 2,856;
+- over the whole run there is **exactly one** peak corner in each run:
+  `i=30 j=261`, r = 18.5, θ = 2.01985, z = -8.30824, ρ = 0.104821,
+  `region=surface envelope=1 ramp=no`;
+- `set_t` tracks `t` at every sample, so the running maximum is reset
+  continuously: the corner is not a record set once and kept, it is growing;
+- `div_now` does not decrease at **2,736 of 2,855** steps in P0 and 2,738 in P1,
+  95.8 % monotone;
+- the two runs' instantaneous peak values differ by a median 4.247e-04, q90
+  6.612e-04, worst 9.107e-04.
+
+The same question put to D9, which has 24,960 steps on a grid with half the
+radial spacing, gives the same picture: **four distinct peak corners in 24,960
+steps**, r = 18.25 for 69.3 % of them, r = 19.625 for 26.9 %, r = 17.625 for
+1.6 %, r = 29 for 2.2 %, and `div_now` monotone at 83.7 %.
+
+And the colatitude is the same cell. Both grids use `nt=318` over a wedge of
+1.4 rad, so their θ corners coincide; D10's single corner and D9's late-time
+corner are **both j = 261, θ = 2.01985**, while their radial indices differ
+(i = 30 at dr = 0.25, i = 93 at dr = 0.125). The feature is pinned to one
+colatitude, 25.7° below the equator, at full envelope strength, in the surface
+layer, and not in a ramp — so it is neither a domain-boundary artefact nor an
+envelope artefact.
+
+#### The body of the distribution is round-off, and that part is settled
+
+The cross-check passed and the exponent is now measured on three independent
+configurations, the small one twice:
+
+| configuration | mean local slope of q50 against N |
+|---|---|
+| D10 P0, nr=48, 2,856 steps | 0.40596 ± 0.04065 |
+| D10 P1, nr=48, 2,856 steps | 0.40052 ± 0.03241 |
+| grid B, nr=288, 24,960 steps | 0.40605 ± 0.04288 |
+| grid A, nr=144, 21,816 steps | 0.44062 ± 0.03917 |
+
+All four lie in [0.40, 0.45], and all four are within two standard errors of the
+0.5 an independent per-step random walk gives and more than twelve from the 1.0
+coherent accumulation gives. Together with the cross-grid result in the
+declaration — the whole distribution within 9 % of itself when `dr` is halved
+and the corner count doubles — and with ρ = 7.7e-03, which says a perturbation
+of the last bits moves the median by about one per cent, the conclusion for the
+body of the field is firm: **it is accumulated round-off, at ε√N to within a
+factor six, and nothing else.**
+
+#### What D10 settles about the guard, which is the uncomfortable part
+
+The guard reads `div_cell_relative`, the running maximum. D10 shows that this is
+**not** the quantity just described. The two differ by three orders of
+magnitude — q50 = 2.19e-15 against max = 2.09e-12 — and they behave differently
+under the same test: the median moves by 7.7e-03 under a last-bit perturbation,
+the maximum by 1.3e-04, sixty times less, and the maximum's position does not
+move at all.
+
+So the hypothesis under test splits in two, and the honest answer is split:
+
+- for the **body** of the per-corner divergence, simple round-off accumulation
+  is **confirmed**;
+- for the **maximum**, which is the only part the guard reads, it is
+  **refuted**. The maximum is one localised corner, growing monotonically,
+  reproducible to four digits under a perturbation that re-randomises every
+  round-off decision in the run.
+
+Three consequences follow, and none of them is a relaxation.
+
+**The margin cannot be read as noise.** Grid B's 7.76891e-12 is 77.7 % of the
+bound, and it is not a draw from a distribution that might come out lower next
+time. It is a monotone, nearly deterministic quantity. The guard scalar E3
+records for `nr=576` is 1.35942e-11, already past the bound. A monotone
+deterministic quantity that has crossed once on a finer grid will cross again,
+and no finer grid can be expected to come back under it.
+
+**The bound stays where it is.** The declaration fixed in advance that no branch
+could be used to relax 1.0e-11, widen a tolerance or remove a term, and branch M
+is not grounds to. What changes is an obligation of reporting, not of
+tolerance: the guard's value must from now on be quoted together with the
+position of the corner holding it and with the median beside it, because
+"7.8e-12 of accumulated round-off" and "7.8e-12 at one fixed growing corner at
+θ = 2.02" are different facts and only the second is true.
+
+**The next test is cheap and well aimed.** The feature is identified, present
+from the first steps, and on a grid that runs in 84 s. Whatever it is can be
+settled by a declaration aimed at that corner, with no long run at all. That
+declaration has not been written and nothing about the cause is claimed here.
+
+#### What D10 says about the outer band, and what it does not
+
+The outer band r = [19,21] is the measurement's actual blocker:
+`worst_log_residual = 0.251687` against 0.25 on grid B. D10 cannot address it
+directly — its own outer band reaches `max_gain = 1.58762`, below the e^0.6
+threshold, so no ring there is fitted.
+
+What the position data do show is a co-location in radius, recorded as a fact
+and not as an explanation. The D9 peak **migrates outward with time**: r = 18.25
+for most of the run, then r = 19.625 for 26.9 % of steps and for the whole final
+quarter — **inside the failing band**. This is the first monitored defect found
+inside that band; D8 refuted the surface limiter as a co-located source and D9
+refuted the atmosphere.
+
+It is not evidence of a cause. The two scales are incommensurate, 2e-12 of
+normalised divergence against a 25 % deviation of a fitted growth rate, and
+D10's rule licenses no such claim. What it does identify is a test that needs no
+run at all: the outer band's failure is a *fit* residual on ring-by-ring growth
+rates, and whether that residual tracks the per-ring divergence can be asked of
+the logs already on disk, across the rings of all three bands. That is the next
+thing to declare.
+
+#### Limits of D10, as declared in advance
+
+The window reaches a gain of about e^0.78 on the inner band, so this is the
+early linear phase. The late-time steepening of the extreme that grids A and B
+show after t ≈ 250 is outside D10's reach and nothing here speaks to it. Branch
+M attaches no cause to the pinned corner, and none is attached.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
@@ -4474,3 +4652,42 @@ undecided, branch L and branch R stay as recorded, and nothing in the tables of
 the D8 section is promoted to an attribution by this erratum. The declaration is
 left standing rather than rewritten, for the same reason as E2, E3 and E4: it
 was committed before the run, and what it assumed is part of the record.
+
+### E6 — 1 December 2026. Two defects of the D10 reading rule
+
+The D10 declaration at `5db13a7` carries two faults. Branch M is unaffected by
+either, which is stated first so that what follows is not read as a repair of
+the result.
+
+**The premise guard's threshold was finer than the instrument.** Guard 2 voids
+the run if `max_gain` differs between the two runs by more than 1e-6 relative.
+The run prints `max_gain` at six significant digits, so agreement on every
+printed digit bounds the difference only at about 5e-6. The guard could not have
+distinguished its own threshold and therefore could not have fired as written.
+It happens not to matter: the premise is established instead by the identical
+integer floor and repair counts, by `added_E/M0` and `boundary_E/M0` agreeing on
+every digit while the round-off residues do not, and above all by the measured
+`max_gain = 2.18871` bounding the amplification of a 9.88e-16 perturbation to
+2.2e-15. A threshold must be stated against the precision of the quantity that
+will be compared to it, and this one was not.
+
+**κ was aimed at the running maximum, not at the peak.** The rule defines κ on
+the corner reported by `@div_peak`, which is the corner of the *running*
+maximum. That corner changes only when the record is beaten, so κ = 1 was close
+to automatic and the test as written was far weaker than the text around it
+claims. The intended quantity was the instantaneous peak, which `@limiter_pos`
+has carried since `8e3a91c`; measured there, the answer is the same and much
+stronger, 2,856 of 2,856 steps in both runs and exactly one corner per run. That
+the stronger measurement was available is luck, not design — the instrument was
+added for a different question, the atmosphere's co-location in D9. This is the
+second time in three measurements that a rule has been aimed at the wrong line
+of output; E5 recorded the first. The lesson recorded here is narrower than E5's
+and more mechanical: a rule that names a quantity must name the **line** it is
+read from and state what that line reports, because `@div_peak` and
+`@limiter_pos` differ by exactly the distinction the test depended on.
+
+**Nothing is recovered and no branch moves.** κ = 1.0000 and δ = 1.2914e-04 on
+both the declared and the intended reading, so branch M stands by the rule as
+committed. The declaration is left standing rather than rewritten, for the same
+reason as E2, E3, E4 and E5: it was committed before the run, and what it got
+wrong is part of the record.
