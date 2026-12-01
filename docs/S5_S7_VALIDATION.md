@@ -3343,6 +3343,161 @@ writes back only state indices 0 to 4, so the limiter never touches B directly.
 Any route from limiter activity to ∇·B must pass through S, which is what B
 names as the leading candidate and what that counter is meant to expose.
 
+### D8 — declared before being launched
+
+```
+grmhd_s7_mri_torus --measure --nt 318 --rin 8 --rout 44 --nr 144 --time 300 --tolerance 0.15 --bandlo 11 --verbose
+```
+
+**Exactly D4's command on exactly D4's grid**, nr=144, dr=0.25. E4 removed the
+only explanation this document had for the growth of the per-cell ∇·B, and
+branch B of D7 named what to measure next: the peak sits on the latitude taper,
+in the surface region, where floor activity and field coexist, and the limiter
+can reach ∇·B only through S. D8 measures that route.
+
+**Why D4's command and not D3's.** The grid nr=144 is shared by D3, which ran
+with `bandLo`=12, and D4, which ran with `bandLo`=11. D4 is chosen for one
+reason: **its log is on disk and complete**, so the identity control below can
+be run character for character instead of against scalars quoted in this
+document. The cost of that choice is that D8 inherits the `bandLo` confound E2
+is about, so **no comparison of D8's counters against D7's is made** — and none
+is needed, because all three questions below are internal to this single run.
+
+#### The three additions, all output only
+
+Verified before launch by the protocol used for the time-step accounting and for
+the divergence instrumentation: five configurations identical character for
+character apart from the new lines, and CTest 20 of 20.
+
+1. **One line per time step**, `@limiter_step`, carrying for each of the three
+   audit regions — core, surface, atmosphere, split by the analytic density
+   exactly as `audit()` splits them — the floors and the repairs that fired in
+   that step alone, obtained by differencing the per-cell counters the solver
+   already keeps. Per step rather than per sample because a sample interval of
+   this run holds about 900 steps, and a co-movement test over 24 points is not
+   a test.
+2. **The momentum those operations rewrite**, in the same line and by the same
+   three regions. Two separate accumulators, because the two must not be
+   conflated: `rdS` is the momentum change made by the energy repair itself, at
+   the point where it is applied, and `dS` is the momentum change made at the
+   state writeback, which covers the floors and the repair together. The
+   comment in `recover()` states that the repair holds D, S and B fixed; `rdS`
+   measures that claim rather than assuming it, and is expected to be zero.
+   Both are the Euclidean norm of the change in the three coordinate components
+   of the densitised momentum, weighted by cell volume as the energy accounting
+   already is. **It is a coordinate-component norm and not an invariant**; it is
+   fit to be compared with itself across regions and times, which is all the
+   rule below asks of it, and it is not to be quoted as a physical momentum.
+3. **The instantaneous divergence peak and its position**, in the same line.
+   `trackDivergence()` already computes both at every step and keeps only the
+   running maximum; the value and the corner are now also retained as they are,
+   so this costs no extra sweep. Plus one `@limiter_bands` line per band at the
+   end of the run, giving the surface floors, repairs and momentum per surface
+   cell inside each band's radial range.
+
+**No bound is relaxed, no band narrowed, no run shortened and no fit window
+touched.** The enforced per-cell ∇·B bound stays the maximum at 1.0e-11 and the
+residual limit stays 0.25.
+
+#### The reading rule, fixed here so no freedom is left afterwards
+
+**Identity control, first.** D8 must reproduce D4. The 25 `div_cell_relative`
+values, the `dt_cfl` and `steps` line, the three `worst_log_residual` values and
+all 24 `fit` lines must be **identical to D4's, character for character**, and
+so must every other line of the run outside the new ones and the wall-clock
+line. **One permutation is expected and allowed**: D4 ran before `c144861`, so
+its `dt_cfl` line follows the conservation audit instead of preceding it. That
+move was declared output only and verified on five configurations and again on a
+full run by D7. **Any difference in any value voids D8: nothing whatever is
+read**, and the instrumentation is corrected before anything else is run. This
+is the counter-test that must fail if the additions are not output only.
+
+**Inherited discipline.** D8 reproduces D4 exactly, so **D8's medians are D4's
+medians**, which were read under D4's own rule and are already recorded in this
+document. No median, no ratio, no criterion error and no crest is read again
+here, and **no reading of criterion A is taken from D8** in either direction.
+Its only readings are the three below. Every guard remains a veto on them: if
+the per-cell ∇·B exceeds 1.0e-11, or a mass or energy residual exceeds 1e-10,
+or any floor, repair or ceiling appears in the core, or any band reports
+`missing` > 0, then nothing is read. D4 held all of them, so a breach here would
+be a failure of the identity control first.
+
+Three definitions used by every question below. **The third quarter** is
+t ∈ [150, 225) and **the final quarter** is t ∈ [225, 300], the window D7
+measured. **m** is the mean over the steps of a quarter of the instantaneous
+per-corner relative ∇·B peak, and **f** is the surface floor count of a quarter
+divided by its number of steps. Write g_div = m(final)/m(third) and
+g_floor = f(final)/f(third).
+
+**Question 3 — does surface floor activity follow ∇·B in time?** Taken as a
+decision tree, so exactly one branch applies.
+
+* **H — it tracks.** g_div ≥ 1.2 and g_floor ≥ 1.2 and the two agree to within a
+  factor 1.5, that is 1/1.5 ≤ g_floor/g_div ≤ 1.5. Floor activity and divergence
+  grow together and the indirect route through S survives in time.
+* **I — the divergence grows without the floors.** g_div ≥ 1.2 and
+  g_floor ≤ 1.0. Surface floor activity is **not** the driver in time, and the
+  route through S is refuted on the temporal axis whatever Question 4 says.
+* **J — the floors grow without the divergence.** g_div < 1.2 and
+  g_floor ≥ 1.2. On this grid the divergence does not grow over the window at
+  all, so D7's temporal finding does not carry to dr=0.25 and that fact is the
+  reading.
+* **K — neither grows.** g_div < 1.2 and g_floor < 1.2. The window holds no
+  growth to compare; reported with both numbers, no attribution.
+* **L — any other combination.** Both grow but out of proportion, or g_floor
+  falls between 1.0 and 1.2. Recorded as such, no attribution made.
+
+**Question 4 — does surface floor activity follow ∇·B in space?** Over the steps
+of the final quarter in which the surface floor increment is non-zero, let φ be
+the fraction in which the surface cell carrying the largest floor increment of
+that step lies within **|Δr| ≤ 1.0 and |Δθ| ≤ 0.05 rad** of the corner holding
+the instantaneous divergence peak. The thresholds are **physical, not in cells**,
+deliberately: the whole obstacle is a dr dependence, and a threshold in cells
+would change meaning with the mesh. At dr=0.25 they are 4 cells radially and
+about 11 in θ, against a band 2 wide in r and a wedge 1.4 rad across.
+
+* **M — co-located.** φ ≥ 0.5.
+* **N — not co-located.** φ ≤ 0.1. The peak is in the surface region, as D7
+  showed, but not where the floors fire, and proximity of region is not
+  proximity of place.
+* **O — intermediate.** 0.1 < φ < 0.5. Recorded as such, no attribution.
+* **Inapplicable** if fewer than 20 steps of the final quarter have a non-zero
+  surface floor increment: the count is reported, no branch is taken, and no
+  attribution is made.
+
+**Question 5 — does surface floor activity follow the residuals in space?** The
+residuals are measured once per ring over a fit window and have no time series,
+so the only axis on which they can be followed is radius, where they rise
+outward: D4 reported 0.0551664, 0.102554 and 0.20503 for the inner, middle and
+outer band. Let s be the surface floor count per surface cell over the whole run
+inside a band's radial range, from the `@limiter_bands` lines.
+
+* **P — it follows.** s_outer > s_middle > s_inner strictly, and
+  s_outer/s_inner ≥ 1.5. Floor activity rises outward in the same order as the
+  residual, and the two are spatially consistent on this grid.
+* **Q — it opposes.** s_outer < s_middle < s_inner strictly. Floor activity
+  falls outward while the residual rises, which refutes floor activity as the
+  spatial explanation of the residual gradient.
+* **R — flat or non-monotone.** Anything else, including a monotone rise with
+  s_outer/s_inner < 1.5. Recorded as such, no attribution made.
+
+If s_inner = 0 the ratio is reported as unbounded and counts as ≥ 1.5; the
+strict ordering must still hold on its own for P to be taken.
+
+**What no branch of any of the three questions may do.** None of them relaxes a
+bound, reads a median, narrows a band, shortens a run or touches a fit window.
+Branches I, N and Q are refutations and are to be recorded as readily as H, M
+and P: the point of writing them down now is that a route this document has
+called "the leading candidate" can be killed by its own test.
+
+#### Cost
+
+D4 was timed at **2,036.23 s, 34 min** at ten threads, on 45,792 cells and
+21,816 steps. The additions sweep the cells once more per step, about 1.0e9 cell
+visits over the run, and write about 21,800 lines, some 6 MB. Expect
+**2,100 to 2,300 s, 35 to 39 min**. The rebuild and the identity pass over the
+five short configurations add about five minutes.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
