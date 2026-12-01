@@ -4389,6 +4389,196 @@ early linear phase. The late-time steepening of the extreme that grids A and B
 show after t ≈ 250 is outside D10's reach and nothing here speaks to it. Branch
 M attaches no cause to the pinned corner, and none is attached.
 
+### D11 — declared before being launched: what the pinned corner is, and whether it reaches the outer band
+
+D10 localised the divergence guard's quantity to one corner that is fixed,
+monotone and nearly deterministic. This declaration names the candidate causes,
+fixes what each one predicts, and commits the tests before they are run. It also
+declares, with its own rule, a correlation that needs no run at all.
+
+#### What the existing logs already pin down, before any hypothesis
+
+Two facts come from logs already committed and are not themselves at issue here.
+
+**The peak is always inside the latitude taper's window.** The field's latitude
+confinement is `latitudeTaper(r,θ) = smoothstep(torus.density(r,θ), 0.03, 0.12)`,
+and `@div_peak` prints the analytic density at the peak corner. Across the four
+runs that carry the line — D7, D8, D9 and both D10 runs — **120 of 120 samples**
+have that density inside [0.03, 0.12], spanning only 0.0794 to 0.1048, the upper
+part of the window. Every one reads `region=surface envelope=1 ramp=no`, so the
+radial envelope is at full strength and the corner is not in a radial ramp. D8
+places one sample at θ = 1.14375, north of the equator, against θ = 2.01985 and
+2.04627 for the others: the feature is not confined to one hemisphere, which is
+the taper's symmetry and not the mesh's.
+
+**The peak is built in, not evolved.** In D10 the instantaneous peak reads
+1.09649e-12 at step 1, against 2.09072e-12 at step 2,856. The initial state
+already carries about 5,000 ε at that corner, and the whole evolution multiplies
+it by 1.9. Whatever the evolution does to it, it did not create it.
+
+#### The candidate causes, ranked, with what each predicts
+
+**H1 — the latitude taper of the vector potential.** `potential()` returns
+`lat * value`, so both stored components pick up terms in the taper's gradient:
+`B^r ∝ ∂_θ(lat·V)` and `B^θ ∝ -∂_r(lat·V)`. Those terms must cancel in the
+divergence, since mixed partials commute, and the cancellation is of quantities
+far larger than the result. On this account the corner's position is set by the
+**density contour**, not by a colatitude: θ ≈ 2.02 at r ≈ 18.5 to 19.6 is simply
+where ρ ≈ 0.08 to 0.105 crosses the measured radii, and the peak sits above the
+window's midpoint of 0.075 because the cancelling terms scale with both the
+taper's slope and the field strength, whose product peaks there. Ranked first:
+it is the only candidate consistent with all 120 samples, with both hemispheres,
+and with the defect being present at step 1.
+
+**H2 — the two-face averaging in `at()` widens the stencil.** The initial field
+is stored at cell centres as the mean of the curl over the two faces, so the
+divergence stencil differences values of the potential two cells apart rather
+than one. This is not a rival of H1 but the mechanism by which H1 would act:
+it says the cancellation is over a wider stencil, so it is worse where the
+potential varies fastest, which is the taper band. Ranked with H1 and not
+separable from it by these tests.
+
+**H3 — the C¹ kink of `smoothstep` at the ends of its window.** `t²(3-2t)` has a
+jump in its second derivative at ρ = 0.03 and ρ = 0.12. The peak sits at 0.079
+to 0.105, interior to the window, so a kink is not where the peak is; but 0.105
+is near 0.12 and a kink two or three cells away could still feed it. Ranked
+third, and only partly separable.
+
+**H4 — the Hermite potential table in r.** Rejected as the cause of this corner:
+the table is radial only, the feature is pinned in density and appears at two
+different radial indices on two grids, and every sample reads `ramp=no` with the
+envelope at unity.
+
+**H5 — metric or mesh geometry at that colatitude.** Rejected: Kerr has nothing
+distinguished 25.7° below the equator, the mesh has no boundary there — j = 261
+of 318, with the equator at j = 159 — and the feature also appears 24.6° above
+the equator, which no index-based account predicts.
+
+**H6 — the edge EMF and the evolution.** It owns the factor 1.9 of growth and
+therefore owns the fact that the quantity **crosses the bound on finer grids**,
+but not the 1.09649e-12 present at step 1. Secondary for the corner's existence
+and primary for its trend; D11 does not test it.
+
+#### T1 — refinement in θ, which has never been varied
+
+Three grids at `nt` = 212, 318 and 424, the middle one being D10's P0 already
+measured. `dθ` is 1.4/`nt`, so this is the first test of the θ mesh: D4 against
+D9 varied `nr` at fixed `nt`, and E3 recorded that the guard scalar went 8.5e-12,
+7.8e-12, then 1.36e-11 at `nr` = 144, 288, 576, which is not monotone and leaves
+θ untested.
+
+```
+OMP_NUM_THREADS=10 grmhd_s7_mri_torus --rin 11 --rout 23 --nr 48 --nt <NT> \
+    --time 50 --bandlo 13 --bandhi 21 --verbose
+```
+
+Read: `div_cell_relative` from the audit, and the peak corner's density and
+position from the last `@div_peak`.
+
+Fit `rel ~ dθ^a` on the three points by least squares in log-log. Branches:
+
+- **A1** — a ≥ 0.5 and the fit's R² ≥ 0.9. The peak converges away under θ
+  refinement at first order or better. Reading: a mesh-conditioning effect of
+  the taper band, which is what H1 with H2 predicts.
+- **A2** — |a| < 0.5. The peak is essentially independent of dθ. Reading: not a
+  θ-resolution effect; H1 survives only if the taper's width in cells is not
+  what matters, and the declaration says so rather than claiming support.
+- **A3** — a ≤ -0.5. The peak grows as θ is refined. Reading: refinement makes
+  it worse, matching D6's behaviour under radial refinement, and the quantity
+  cannot be brought under the bound by refining.
+- **A4** — none of the above, in particular R² < 0.9 with a ≥ 0.5.
+  Inconclusive; the three points do not support a power law and no exponent is
+  quoted.
+
+If any of the three runs throws before its audit, its `div_cell_relative` does
+not exist, no fit is made, and branch **A0** is recorded: void for want of a
+point. The already-measured P0 counts as its point and is not re-run.
+
+#### T2 — shifting the mesh under the taper
+
+One run at `--wedge 0.71` with `nt` unchanged, which moves every θ corner and
+changes `dθ` from 1.4/318 to 1.42/318.
+
+```
+OMP_NUM_THREADS=10 grmhd_s7_mri_torus --rin 11 --rout 23 --nr 48 --nt 318 \
+    --time 50 --bandlo 13 --bandhi 21 --wedge 0.71 --verbose
+```
+
+This separates a cause tied to the density contour from one tied to a cell
+index. Read the last `@div_peak`: its `rho`, its `theta`, and the index j
+implied by `(theta - (pi/2 - 0.71)) / (1.42/318)`.
+
+- **B1** — ρ inside [0.03, 0.12] and j ≠ 261. The corner follows the density
+  contour and not the mesh index. Reading: the location is set by the taper,
+  which is H1's central prediction.
+- **B2** — j = 261 and ρ outside [0.03, 0.12]. The corner follows the index.
+  Reading: H1 is refuted as to the location and an index-based cause must be
+  sought, against H5's rejection above.
+- **B3** — ρ inside [0.03, 0.12] and j = 261. Both hold at once and the test
+  does not separate them; recorded as not separating, with no support claimed
+  for either.
+- **B4** — ρ outside [0.03, 0.12]. Neither account holds and the result is
+  recorded as refuting H1's location claim without supplying a replacement.
+
+If the run throws before its audit, branch **B0**: void.
+
+#### T3 — the outer band against the divergence, on logs already on disk
+
+No run. The outer band is the measurement's blocker, at
+`worst_log_residual = 0.251687` on r = [19,21] in D9. Its worst ring is
+r = 19.5625 and D9's final-quarter divergence corner is r = 19.625, which is
+that cell's own outer face. Whether that is more than a coincidence is asked of
+the 48 fitted rings of D9 and of D8's fitted rings, in both cases over all three
+bands together.
+
+Quantities, per run. `r_peak` is the peak radius holding the largest number of
+steps, and `r_late` the one holding the final quarter, both from `@limiter_pos`
+where it exists and from `@div_peak` otherwise; both are reported. For each
+fitted ring, `res` is its `log_residual` and `d` is |r_ring − r_peak|.
+
+- **c_d** = Pearson correlation of `res` against `d`.
+- **c_r** = Pearson correlation of `res` against `r_ring`, the control.
+- **n_adj** = whether the worst-residual ring is within one cell of `r_peak` or
+  of `r_late`.
+
+**The control decides whether anything is claimed.** The residual has a strong
+monotone radial trend in these runs, so a correlation with distance to a peak
+that happens to lie at large radius could be that trend alone. Branches:
+
+- **C1** — c_d ≤ -0.5 and |c_d| > |c_r| + 0.1. The residual rises towards the
+  peak by more than the radial trend accounts for. Reading: a co-location worth
+  a declared test of its own, still not a cause.
+- **C2** — |c_d| ≤ |c_r| + 0.1. The radial trend accounts for the apparent
+  co-location. Reading: **no co-location is claimed**, and the adjacency of the
+  worst ring to the peak corner is recorded as a single coincidence.
+- **C3** — c_d ≥ 0.5 and |c_d| > |c_r| + 0.1. The residual falls towards the
+  peak. Reading: the opposite of the conjecture, recorded as such.
+- **C4** — anything else. Inconclusive.
+
+Undefined cases, named rather than discovered: if a run has fewer than three
+fitted rings, or if `res` is constant so that the correlation is 0/0, branch
+**C0** is recorded for that run and no coefficient is quoted. D8's fitted ring
+count is not known at the time of writing and may take C0.
+
+#### What no branch may be used for
+
+The per-cell bound stays at 1.0e-11, no tolerance is widened, and no term is
+removed from the physics. If T1 takes A1, that identifies a convergent
+conditioning error and says the mesh can be chosen to respect the bound; it does
+not license changing the bound. If T1 takes A3, the bound is being crossed by
+refinement and the construction has to be changed, not the bound. T3 can at most
+promote a coincidence to a co-location; it cannot attribute the outer band's
+failure to anything, and this declaration makes no such attribution available.
+
+#### Cost
+
+From D10's measured 83.98 s at `nt` = 318, and with the step count scaling as
+1/dθ so that cost scales as `nt`², `nt` = 212 is about 37 s and `nt` = 424 about
+150 s; T2 is about 83 s. Three runs, about 270 s in all, each well inside five
+minutes. T3 costs nothing. The two previous declarations misjudged their own
+cost in opposite directions, so these are given as estimates and no threshold
+depends on them.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
