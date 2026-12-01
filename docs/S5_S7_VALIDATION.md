@@ -3842,6 +3842,176 @@ so expect about 161 s for the sweep, plus the second output line, about 13 MB
 of log in all. Expect **4,750 to 5,000 s, 79 to 83 min**. The clean rebuild and
 the five-configuration pass add about eight minutes and are already spent.
 
+### D9 — result: the atmosphere grows out of proportion and sits nowhere near the peak
+
+Launched at ten threads on the binary at `8e3a91c` against the declaration at
+`755229a`, finished in **4,550.01 s**, which is **below** D7's own 4,567.14 s on
+the same grid and below the 4,750 to 5,000 s declared. The declaration
+extrapolated the per-step sweep linearly from D8 and overestimated it by about
+200 s; the sweep costs nothing measurable against run-to-run variation. Exit
+code 1, `verdict=fail`, which is D5's failure inherited and declared.
+
+#### The identity control passed, in the strictest form yet
+
+| item the rule names | count | result |
+|---|---|---|
+| `div_cell_relative` | 25 | identical, character for character |
+| `dt_cfl` and `steps` line | 1 | identical: `dt_cfl=0.0120219 steps=24960 dt_mean=0.0120192` |
+| `worst_log_residual` | 3 | identical: 0.0783128, 0.112548, 0.251687 |
+| `fit` lines | 48 | identical |
+
+Extended to the whole log: strip the 24,960 `@limiter_step` lines, the 24,960
+`@limiter_pos` lines, the 3 `@limiter_bands` lines and the wall-clock line, and
+**276 lines remain on each side, identical line for line, with no permutation
+whatever**. The declaration said none would be allowed, because D7 ran after
+`c144861`, and none was needed. The 24 `@div_peak` and 24 `@div_quantiles` lines
+are inside those 276 and are identical too, since D7 carries them as well.
+
+There are 24,960 lines of each new per-step type against `steps=24960`: one each
+per step, no more.
+
+#### The core cross-check passed
+
+The audit asserts `core cells=17682 floors=0 repairs=0`. The per-step counter,
+which reaches that conclusion by an independent route, agrees at **every one of
+the 24,960 steps**: the core floor maximum reads `core_f=0` and
+`core_r=core_th=-1` on all of them, the core floor and repair increments are
+zero on all of them, and the core writeback momentum over the whole run is
+exactly 0. This counter-test did not exist before `8e3a91c`.
+
+#### The guards, before any reading
+
+| guard | bound | D9 | verdict |
+|---|---|---|---|
+| per-cell ∇·B, relative | < 1.0e-11 | 7.76891e-12 | pass, 77.7 % of the bound |
+| mass residual | < 1e-10 | 1.49254e-14 | pass |
+| energy residual | < 1e-10 | 9.68821e-17 | pass |
+| core floors, repairs | 0 | 0, 0 | pass, and cross-checked above |
+| ceilings ρ, W, σ | 0 | 0, 0, 0 | pass |
+| `missing`, each of three bands | 0 | 0, 0, 0 | pass |
+
+No veto fired, so both readings are taken. The outer band's residual stands at
+0.251687 against 0.25: declared in advance with its exact value, and without
+effect on the readings. **D9's medians are D5's, void by the guard declared for
+D5 and unread; no reading of criterion A is taken here.**
+
+#### Question 6 — time: branch **T**
+
+Third quarter 6,240 steps, final quarter 6,241. All three quantities fall in the
+**both positive** case, so no zero clause applies.
+
+| quantity | third quarter | final quarter | ratio |
+|---|---|---|---|
+| mean instantaneous ∇·B peak | 3.75089e-12 | 5.6702e-12 | g_div = **1.5117** |
+| atmosphere momentum per step | 2.66475e-08 | 1.53419e-07 | g_atmp = **5.7573** |
+| atmosphere floors per step | 189.763 | 236.480 | g_atmf = 1.2462 |
+
+g_div ≥ 1.2 and g_atmp ≥ 1.2, so the atmosphere grows and branches U, W and V
+are out. The proportion test fails: g_atmp/g_div = **3.8085**, against a window
+of [0.6667, 1.5000]. **Branch T is taken: it grows, out of proportion.** T makes
+no attribution.
+
+**The two possible selectors disagree, and the declaration's choice decided the
+branch.** g_atmf/g_div = 0.824 lies inside the factor-1.5 window, so had the
+**floor count** been the selector, branch **S** would have been taken and this
+section would read that the atmosphere tracks the divergence. The rule named the
+momentum as selector before the run, with a measured reason — the repair moves
+6.8e-10 of what the writeback moves, so the floors move all of it and momentum
+is the only route to the field — and that choice stands. Switching selectors now
+to reach the more satisfying branch would be the failure the discipline exists
+to prevent.
+
+The arithmetic behind the disagreement is worth recording, since it is a
+measurement and not an interpretation: **the momentum rewritten per floor event
+rises ×4.62**, from 1.40425e-10 in the third quarter to 6.48762e-10 in the
+final. The atmosphere fires only a quarter more often; each firing moves four
+and a half times more momentum.
+
+#### Question 7 — space: branch **Y**
+
+Over the final quarter, **6,241 of 6,241 steps** carry a non-zero atmosphere
+floor increment, so the zero clause is not reached and the sample is as large as
+it can be.
+
+| | value |
+|---|---|
+| steps within |Δr| ≤ 1.0 and |Δθ| ≤ 0.05 rad | **0 of 6,241** |
+| φ | **0.0000** |
+| median separation | |Δr| = 12.69, |Δθ| = 1.147 rad |
+
+φ ≤ 0.1, so **branch Y is taken: not co-located.** It is not a marginal Y. The
+two features sit at opposite ends of the domain:
+
+| | radius, final quarter | colatitude, final quarter |
+|---|---|---|
+| atmosphere floor maximum | median 32.31, quartiles 29.06 to 34.81 | 0.873 at every step |
+| divergence peak | median 19.62, range 18.25 to 19.62 | median 2.02 |
+
+θ = 0.873 is the **first cell row of the wedge**, against a lower limit of about
+0.8686: the atmosphere's floor maximum sits on the θ boundary, at large radius,
+in the northern half. The divergence peak sits at r ≈ 19.6 in the southern half.
+Their colatitude separation of 1.147 rad is 82 % of the 1.4 rad wedge. They are
+in opposite hemispheres.
+
+#### Recorded without a branch, as declared
+
+**The surface activity window is grid dependent.** D8 at dr=0.25 found surface
+floor activity from t = 1.18 to t = 30.45. Here at dr=0.125 it runs from
+**t = 2.85 to t = 81.16**, over 4,544 steps, carrying all 137,346 surface floors
+and sitting at r from 8.062 to 10.19 against an inner boundary at r = 8. The
+cutoff is therefore **not a fixed property of the solution**: it moved by a
+factor 2.67 in time when dr was halved. D8's statement that surface activity
+does not exist after t = 30.45 was true of D8's grid and is not true of this
+one. It remains true that surface activity never enters a reporting band — the
+three `@limiter_bands` lines read zero again, 0 of 1,392 cells, 0 of 1,778, 0
+of 2,476 — and that it ends long before the quarters Question 6 compares.
+
+| t | surface floors | atmosphere floors | atm per step | surface dS | atmosphere dS | mean ∇·B peak |
+|---|---:|---:|---:|---:|---:|---:|
+| [0, 37.5) | 124,292 | 0 | 0.0 | 5.765e-06 | 0 | 1.927e-12 |
+| [37.5, 75) | 12,988 | 6,640 | 2.1 | 3.217e-07 | 1.263e-07 | 2.887e-12 |
+| [75, 112.5) | 66 | 125,236 | 40.1 | 1.813e-09 | 2.016e-06 | 3.248e-12 |
+| [112.5, 150) | 0 | 101,388 | 32.5 | 0 | 2.588e-06 | 3.240e-12 |
+| [150, 187.5) | 0 | 558,004 | 178.8 | 0 | 3.869e-05 | 3.667e-12 |
+| [187.5, 225) | 0 | 626,116 | 200.7 | 0 | 1.276e-04 | 3.834e-12 |
+| [225, 262.5) | 0 | 767,666 | 246.0 | 0 | 4.994e-04 | 4.290e-12 |
+| [262.5, 300] | 0 | 708,204 | 226.9 | 0 | 4.581e-04 | 7.050e-12 |
+
+The two regions hand over: the surface is active while the atmosphere is silent,
+the atmosphere takes over around t = 75, and nothing in the core ever fires.
+
+**The repair moves no momentum, on a second grid.** Writeback against repair:
+atmosphere 1.1285e-03 against 7.41648e-13, ratio **6.57e-10**; surface
+6.0881e-06 against 5.23476e-16, ratio **8.6e-11**; core 0 against 0. D8 measured
+6.8e-10 in the atmosphere and the declaration said it should hold here. It does.
+
+#### What D9 settles and what it does not
+
+It settles four things. The additions at `8e3a91c` are output only on a full
+production run, by the strictest identity control run so far. The audit's core
+counter is confirmed step by step by an independent route. The energy repair
+moves no momentum on either grid tested. And **atmospheric limiter activity is
+not co-located with the divergence peak**: not weakly, but 0 of 6,241 steps,
+with the two features in opposite hemispheres at opposite radii.
+
+It settles that the atmosphere's momentum injection grows, strongly, and
+**out of proportion** to the divergence: ×5.76 against ×1.51 over the same
+window, driven mainly by a ×4.62 rise in momentum per floor event rather than by
+more events. Branch T attaches no attribution to that, and none is made here.
+
+It settles nothing about criterion A. D9's medians are D5's, void and unread.
+
+**The divergence growth remains unexplained, for the third time.** E4 withdrew
+extreme-value inflation; D8 refuted the surface region as a candidate on its own
+grid; D9 refutes spatial co-location with the atmosphere, which was the only
+remaining region with activity. What survives of a limiter route is narrow and
+must be stated precisely: branch Y refutes **co-location**, not every possible
+mechanism — a non-local one, in which momentum injected at the wedge boundary at
+r ≈ 32 propagates to a divergence peak at r ≈ 19.6 in the other hemisphere, is
+not tested by either question and is not claimed here. Testing it needs a
+declaration that measures transport, not coincidence, and that declaration must
+be written before anything else is run.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
