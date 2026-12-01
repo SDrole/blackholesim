@@ -8,6 +8,7 @@
   <img src="https://img.shields.io/badge/parallel-OpenMP-1f3a5f?style=flat-square" alt="OpenMP">
   <img src="https://img.shields.io/badge/GPU-CUDA%20(optional)-1f3a5f?style=flat-square" alt="CUDA optional">
   <img src="https://img.shields.io/badge/CTest-20%20validation%20tests-8a6d3b?style=flat-square" alt="20 CTest validation tests">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-1f3a5f?style=flat-square" alt="BSD-3-Clause license"></a>
 </p>
 
 <p align="center">
@@ -16,6 +17,7 @@
   <a href="#open-problems">Open problems</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#roadmap">Roadmap</a> ·
+  <a href="#contributing">Contributing</a> ·
   <a href="docs/">Documentation</a>
 </p>
 
@@ -252,6 +254,20 @@ Methods and test problems the implementation follows or compares against.
 - Porth et al. 2019, ApJS 243, 26
 
 </details>
+
+<br>
+
+## Contributing
+
+Contributions and careful questions are welcome, from a fix in the docs to a
+new Riemann solver. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first: it covers
+building, the test suite, and the rules every result here follows (reading
+rules committed before a run, dated errata, no outputs in the repository).
+Issues labelled `good first issue` are a good place to start.
+
+## License
+
+BlackHoleSim is released under the [BSD 3-Clause License](LICENSE).
 
 <br>
 
