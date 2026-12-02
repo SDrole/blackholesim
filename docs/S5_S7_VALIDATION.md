@@ -4947,6 +4947,378 @@ grids with the control at +0.86 and +0.90 against −0.46 and −0.56. The repai
 removes the divergence defect; the outer band is untouched and stands exactly
 where D9 left it.
 
+### D13 — declared before being launched: is the outer band a solver defect or a reference defect?
+
+D12 closed the divergence question and showed, quantitatively, that it cannot be
+the outer band's cause: the repair moves the initial field by a relative 1e-13
+and the outer band fails by a 25 % quantity, and D11's T3 had already decoupled
+the two by measurement. One failure is left in the whole of criterion A, and it
+is the one this declaration addresses.
+
+#### The question, and what the failing quantity actually is
+
+The gate fails in exactly one place: the outer band, r in [19,21], on
+`worst_log_residual` = 0.251687 against the 0.25 fixed before any measurement.
+Every other band and every other guard passes.
+
+`log_residual` is the largest absolute deviation of ln(amplitude/amplitude(0))
+from its least-squares straight line, taken over the samples whose gain lies in
+the window [e^0.6, e^3.0], with at least five such samples required. It
+therefore measures **departure from a single exponential**, in natural-log
+units. It does **not** measure disagreement with the predicted rate: that is
+`ratio`, read separately, and the outer band passes it. 0.25 in ln is 28 % in
+amplitude.
+
+So the question is: is the outer band's departure from exponential growth a
+defect of the **solver** — the mode is under-resolved there and what grows is
+not the mode — or a defect of the **reference** — the local Newtonian WKB
+prediction, and the diagnostic built on it, are not sharp enough at those radii
+to be held to 0.25? The two readings have different and non-interchangeable
+remedies, and only one of them is a bug in the code.
+
+#### Why no correlation can answer it, and why this is E7's shape again
+
+Over D9's 48 fitted rings every per-ring diagnostic correlates strongly with
+`log_residual`, and all of them correlate with each other, because all of them
+are monotone functions of radius:
+
+| diagnostic | corr. with `log_residual` | corr. with `ratio` | r=13.06 → 20.94 |
+|---|---|---|---|
+| `beta` | +0.873 | −0.934 | 55.3 → 218.6 |
+| `r` | +0.858 | −0.921 | — |
+| `kH` | +0.855 | −0.917 | 9.90 → 19.22 |
+| `cells_per_lambda` | −0.822 | +0.887 | 62.6 → 39.1 |
+| `Omega`, `v_A`, `q`, `s_pred/Omega` | 0.75 to 0.82 | 0.81 to 0.89 | — |
+
+Those figures are exploratory, carry no verdict and support no branch here.
+They are quoted for one purpose: to show that the largest coefficient in that
+table is not evidence of anything. Radius is a single axis and every candidate
+rides on it, so choosing the biggest correlation would be exactly the defect
+E5, E6 and E7 share — declaring a quantity without checking what else moves
+when it moves. The answer has to come from moving one candidate while holding
+radius fixed.
+
+#### Why neither candidate is favoured a priori
+
+The code already records the opposition, in the comment above the middle-band
+criterion: with a fixed proper wavelength and a uniform theta mesh the cells per
+vertical wavelength **decrease** outwards, because dz = r dtheta, while the
+reference's own systematics, of order v_phi² and 1/kH, both **improve**
+outwards. Across the measured radii `cells_per_lambda` falls by a factor 1.60
+and `kH` rises by a factor 1.94. The residual worsens outwards. Each candidate
+therefore has to explain the sign separately, and the gradient alone favours
+neither.
+
+#### The design: three knobs at fixed radius, with two matched arms
+
+The four runs are the reference and one leg per knob. Every leg keeps the same
+domain, the same radial resolution, the same reporting bands, the same end
+time, the same sample count and the same seed, so the ring radii are identical
+in all four and radius is held fixed by construction.
+
+| leg | `--nt` | `--lambda` | `--kappa` | `cells_per_lambda` | `kH` | `beta` | `s_pred/Omega` | ring half-height |
+|---|---|---|---|---|---|---|---|---|
+| **R** reference | 318 | 3.6 | 1.0 | 1 | 1 | 1 | 0.7494 | 1.8 |
+| **N** mesh | 212 | 3.6 | 1.0 | ×2/3 | ×1 | ×1 | 0.7494 | 1.8 |
+| **L** wavelength | 318 | 2.4 | 1.0 | ×2/3 | ×3/2 | ×9/4 | 0.7494 | 1.2 |
+| **K** amplitude | 318 | 3.6 | 0.666667 | ×1 | ×1 | ×9/4 | ≈0.6925 | 1.8 |
+
+The factors are exact, not approximate. `cells_per_lambda` = lambda /
+(sqrt(sigma) dtheta), so it is proportional to lambda and to 1/dtheta, and
+318/212 = 3/2 exactly while 2.4/3.6 = 2/3 exactly: **the N and L legs lower the
+cells per vertical wavelength by the same factor at every radius.** `kH` = k H
+with H the torus's own density scale height, so kH is proportional to 1/lambda
+and is untouched by `--nt` and by `--kappa`. The field normalisation sets
+v_A = target Omega radialBand(r) / k, so K = k v_A = target Omega radialBand(r)
+is independent of lambda: `s_pred/Omega` is **exactly** the same in R, N and L,
+and moves only in the K leg. v_A is proportional to target/k, hence to
+target lambda, so beta, which goes as 1/v_A², rises by (3/2)² = 9/4 in the L leg
+and by the same 9/4 in the K leg, with `--kappa 0.666667` chosen for exactly
+that match.
+
+The design is therefore a matched three-arm decomposition at fixed radius:
+
+- **N − R** is the pure cells-per-wavelength effect, at fixed kH, beta and
+  prediction.
+- **K − R** is the pure beta effect, at fixed cells per wavelength and fixed kH.
+- **L − R** carries the same cells-per-wavelength change as N and the same beta
+  change as K, plus whatever lambda alone carries. So
+  **H = (L − R) − (N − R) − (K − R)** isolates that remainder by subtraction.
+
+What lambda alone carries is kH **and** the ring's own averaging height, because
+the diagnostic sets `halfHeight = lambda/2`: the L leg narrows the proper height
+over which v_A is averaged and the projection is taken from 1.8 to 1.2. The L
+leg **cannot separate those two**, and this is stated now rather than discovered
+later. It does not blur the question asked, because both are properties of the
+**reference and its diagnostic**, not of the solver's mesh: the dichotomy
+survives, and only the follow-up inside the reference branch needs the
+half-height exposed as an option of its own, which would be a separate
+declaration.
+
+One further coupling, listed because E7 requires it: `--seed` is an absolute
+amplitude, so the seed relative to v_A rises by 3/2 in the L leg **and** by 3/2
+in the K leg. Being common to both with the same factor, it cancels from H to
+the extent it acts linearly, and it is a candidate reading inside the K branch,
+where it is named.
+
+#### What is held fixed, and what moves with each knob
+
+Held fixed in all four legs: `--rin 11 --rout 23 --nr 48 --bandlo 13 --bandhi 21`
+and the default `--wedge 0.7`, hence identical ring radii, identical torus,
+identical latitude taper and identical radial envelope; `--time 150`,
+`--samples 24`, `--seed 3e-6`, `--tolerance 0.5`, `--verbose --measure`; the
+same binary, built from the commit this declaration is part of;
+`OMP_NUM_THREADS=10`.
+
+The thread count is a wall-clock choice and not a physics choice: the
+parallelisation is documented, in the header comment of
+`grmhd/FiniteVolumeMHD.cpp`, to give results unchanged bit for bit at any thread
+count, every threaded loop writing one distinct index and no loop reducing into
+a shared accumulator. That property is relied upon and not re-measured here; it
+is held fixed across the four legs regardless, so it cannot confound any
+comparison between them.
+
+`--nt` 318 → 212 moves, besides `cells_per_lambda`: dtheta by 3/2, the CFL step
+by about 3/2, the step count by about 2/3, the cell count by 2/3, and the number
+of probe cells per ring by 2/3. It does **not** move lambda, k, kH, v_A, beta,
+`s_pred`, Omega, q, the torus, the taper, the envelope, the ring radii or the
+averaging height.
+
+`--lambda` 3.6 → 2.4 moves k by 3/2, `cells_per_lambda` by 2/3, kH by 3/2, v_A
+by 2/3, beta by 9/4, the seed relative to v_A by 3/2, the averaging height by
+2/3 and the probe cells per ring by about 2/3. It does **not** move dtheta, the
+CFL step, the step count, `s_pred/Omega`, K/Omega, Omega, q, the torus, the
+taper, the envelope or the ring radii.
+
+`--kappa` 1.0 → 0.666667 moves v_A by 2/3, K/Omega by 2/3, beta by 9/4,
+`s_pred/Omega` to about 0.6925 of Omega, hence by about 0.924, and the seed
+relative to v_A by 3/2. It does **not** move dtheta, lambda, k, kH,
+`cells_per_lambda`, the CFL step, the step count, the averaging height, Omega,
+q, the torus, the taper, the envelope or the ring radii. It additionally moves
+the prediction off the stationary point of s(K): K/Omega = 1 sits at the maximum
+of the growth rate, where the spread of the local prediction over a ring is
+second order, so **the witness is predicted to widen in this leg**, and that
+prediction is recorded here before the run.
+
+#### The quantities, and the window confound
+
+For band b and leg X, all read from printed output:
+
+- `Rb(X)` = the band's `worst_log_residual`.
+- `Gb(X)` = the band's `max_gain`.
+- `Wb(X)` = ln `Gb(X)` − 0.6, the ln-length of the fit window, undefined if it
+  is not positive.
+- **`rho_b(X)` = `Rb(X)` / `Wb(X)`**, the residual as a fraction of the window
+  it was measured over.
+
+The normalisation is not cosmetic and is declared now because it decides
+readings later. `log_residual` is a maximum deviation accumulated over a window
+whose length differs between legs: a leg that lowers the growth rate, or damps
+the mode, shortens the window and lowers the raw residual for a reason that has
+nothing to do with the shape of the growth. On this grid at t=150 the outer band
+is expected to reach about ln G = 1.26 in the reference leg, so the window is
+about 0.66 in ln and short compared with the production run's: **the absolute
+residual on this grid is not comparable to D9's 0.251687, and no branch below
+compares it to 0.25.** Every branch reads differences between legs that share
+the budget.
+
+The declared quantities are then
+
+- Delta_X = `rho_outer(X)` − `rho_outer(R)` for X in {N, L, K};
+- delta_X = `Router(X)` − `Router(R)`, the same comparison unnormalised;
+- **H = Delta_L − Delta_N − Delta_K**, the remainder lambda alone carries.
+
+**The detection floor is f = 0.10, fixed here, before the measurement.** It is
+a judgement and is declared as one, not an error bar: `rho` is a ratio of a
+maximum over about a dozen samples to a window length, and D10 measured that an
+extreme over many samples jumps between neighbouring steps while quantiles keep
+a constant slope. f = 0.10 is a tenth of the window and is the smallest change
+that could not be produced by the maximum landing on a different sample. Any
+|Delta| or |H| below f is reported as **unmoved** and supports no branch.
+
+#### The witness: `spread/Omega`
+
+For each band, the ring carrying the band's worst residual is identified from
+the `fit r=` lines, and that ring's own `ring r=` line gives
+`spread/Omega=[lo,hi]` and `s_pred/Omega`. The witness is
+
+**`w_b(X)` = (hi − lo) / (2 `s_pred/Omega`)**,
+
+the half-width of the local prediction across that very ring, as a fraction of
+the prediction itself. It is the reference's own uncertainty, caused by the
+vertical stratification of v_A alone, over the height the diagnostic averages.
+
+`rho` and `w` are directly comparable, and the reason is dimensional. A ring
+whose true local rate varies by Delta_s across its vertical extent produces,
+over a window of duration T, a ln-amplitude spread of order Delta_s T; the
+window's ln-length is W = s T; so Delta_s T / W = Delta_s / s. Both `rho` and
+`w` are therefore the same dimensionless thing: a fractional departure per unit
+of ln growth.
+
+#### The branches
+
+Evaluated strictly in the order written, first match taken, so they are disjoint
+by construction. Zero and undefined are distinguished everywhere, and every case
+including the all-quiet one has its own named branch, so none is reached by
+default.
+
+**V0 — the experiment is void.** `rho_outer(R)` is undefined, because the
+reference leg's outer band has `max_gain` at or below e^0.6 and so has no fit
+window, or the outer band has `missing` above 0, or the reference run throws
+before its band summary. Nothing is read, because every quantity is referred to
+R. The budget is re-declared and the legs are rerun; no branch is available and
+none is taken.
+
+**V1 — one leg is void.** For a leg other than R: the run throws before its band
+summary, or the seeded state fails the channel eigenvector check, or
+`quartic_residual` is not below 1e-14, or a band has `missing` above 0 where the
+reference leg had `missing` = 0 — with one exception, the N leg losing its outer
+window, which is S1b and not void. A void leg contributes no Delta and the
+branches below are read on what remains. If two or more legs are void, V1 is the
+result and no further branch is taken.
+
+**S1b — solver defect: the mesh destroys the mode.** `Gouter(N)` is at or below
+e^0.6, or the N leg's outer band has `missing` above 0, while the reference leg's
+outer band is fully fitted. Delta_N is then **undefined, which is not zero**.
+Reading: at about 26 cells per vertical wavelength the outer band no longer
+carries a single exponentially growing mode at all. That is the strongest form
+of the under-resolution reading and it is a **solver defect**. Remedy named in
+advance: cells per vertical wavelength — theta resolution, or a mesh that does
+not let the count fall with radius. Not the threshold.
+
+**S3 — reference defect: the prediction is not sharp to the gate's tolerance.**
+`rho_outer(R)` is at or below `w_outer(R)`. Read before the knob legs because it
+is a statement about the reference run alone: the measured departure from
+exponential growth is no larger than the spread the reference itself predicts
+across the very ring the residual is read on. Reading: the gate compares a
+measurement against a prediction that is not itself sharp at that level, which
+is a **reference defect**. If a knob branch below would also have been taken it
+is recorded alongside and its remedy still applies: S3 does not excuse a solver
+defect, it says only that the gate as written cannot see one at this sharpness.
+
+**S7 — the window confound dominates.** Applied as a precondition to S1, S1c,
+S2, S2b, S4 and S6: whichever of them matches, the deciding leg's delta_X and
+Delta_X must agree in sign, and in H's case the unnormalised and normalised
+subtractions must agree in sign. If they do not, S7 is taken instead of that
+branch. Reading: the raw residual and the window-normalised residual disagree,
+so what moved is the window's length and not the growth's shape. Nothing is
+concluded about the solver or the reference, and the normalisation is
+re-declared before any rerun.
+
+**S1 — solver defect: under-resolution.** Delta_N is at or above +f and exceeds
+1.5 times the larger of |H| and |Delta_K|. Reading: coarsening the theta mesh at
+fixed kH, fixed beta and fixed prediction worsens the departure from exponential
+growth, and nothing else these knobs move accounts for it. **Solver defect**,
+remedy as S1b. Subject to control C1 below.
+
+**S1c — coarsening improves it.** Delta_N is at or below −f and |Delta_N|
+exceeds 1.5 times the larger of |H| and |Delta_K|. Reading: a coarser mesh
+removing the departure is not under-resolution; it points at short-wavelength
+contamination of the measured projection rather than at a missing mode. Recorded
+as a finding needing its own declaration, with the projection's own filtering as
+the named follow-up. No threshold moves.
+
+**S2 — reference defect: WKB validity or the averaging height.** H is at or
+below −f and |H| exceeds 1.5 times the larger of |Delta_N| and |Delta_K|.
+Reading: raising kH by 3/2 and narrowing the averaging height by 2/3, with the
+cells per wavelength and beta changes already removed by subtraction, lowers the
+departure from exponential growth. The residual is set by the reference's own
+validity, or by the proper height over which the diagnostic averages it, and not
+by the mesh. **Reference defect.** The L leg cannot separate those two, because
+`halfHeight = lambda/2` ties them in the code; both are reference-side
+quantities, which is why the question asked still gets its answer, and the
+follow-up that separates them needs the half-height exposed as its own option
+and a declaration of its own. Never the threshold.
+
+**S2b — the reference moves the wrong way.** H is at or above +f and |H| exceeds
+1.5 times the larger of |Delta_N| and |Delta_K|. Reading: the departure worsens
+as the reference's validity improves and as the averaging height narrows, which
+refutes the WKB-validity account in the direction that account predicts.
+Recorded as a finding needing its own declaration; no threshold moves.
+
+**S4 — the field amplitude.** |Delta_K| is at or above f and exceeds 1.5 times
+the larger of |Delta_N| and |H|. Reading: the residual is set by the field
+strength relative to pressure, or by the seed relative to v_A, which rises by
+3/2 in this leg; neither is a mesh property nor a WKB-validity property. The two
+are not separated by this design and both are named. Whether the witness
+`w_outer` widened with it, as this declaration predicts it should, is reported
+on the same line, and if `rho` tracks `w` across this leg that is recorded as
+support for S3's reading. A finding needing its own declaration, and explicitly
+**not** a licence to touch the threshold.
+
+**S6 — comparable terms, inconclusive.** At least one of |Delta_N|, |Delta_K|,
+|H| is at or above f, and the largest is within a factor 1.5 of the second
+largest. Reading: a four-run design cannot rank effects of comparable size. The
+measured sizes are recorded, and the next design adds the opposite arms — `--nt`
+up, `--lambda` up, `--kappa` up — rather than reinterpreting these four.
+
+**S5 — nothing these knobs carry.** All of |Delta_N|, |Delta_L|, |Delta_K| and
+|H| are below f, and S3 did not match. Reading: at fixed radius the outer band's
+residual is not a function of cells per vertical wavelength, of kH, of the
+averaging height or of beta. The cause is then something only radius carries
+that no knob here moves: position in the torus, the field envelope's geometry,
+or the distance to the outer radial boundary. The follow-up is named in advance
+— move the domain and the envelope together, `--rin --rout --bandlo --bandhi`,
+so that the same radii sit at a different distance from the boundary — and no
+threshold moves.
+
+#### The control that must fail
+
+**C1.** The inner band sits at about 62.6 cells per vertical wavelength against
+the outer band's 39.1, so it is the best-resolved of the three. If S1 or S1b is
+taken while |Delta_inner| is at or above |Delta_outer|, the under-resolution
+reading is **contradicted by its own control**: a mesh effect cannot be at least
+as large where the mesh is least stretched. The branch is then recorded as
+contradicted and no solver defect is claimed. The inner and middle bands are
+otherwise reported as internal controls and bear no branch of their own.
+
+The test's standing counter-test is unchanged and continues to apply: a band
+with no unstable ring must show `max_gain` below 1.5, and a wavenumber above the
+MRI cut-off must not grow.
+
+#### The guards, as vetoes
+
+They void a leg or the experiment; they never supply a reading.
+
+**G1.** Every leg must reach its three band summary lines and its `audit()`. A
+leg that throws first is void by V1, the reference leg by V0.
+
+**G2.** `audit()` must pass in all four legs: the per-cell normalised divergence
+below 1.0e-11, the mass and energy residuals below 1e-10, and zero floors,
+repairs and ceilings in the core. It throws otherwise, which is V1 or V0.
+
+**G3.** The seeded state must pass the channel eigenvector check in all four
+legs, otherwise the leg measured a different initial condition than the one
+declared.
+
+**G4.** `linear_theory quartic_residual` must be below 1e-14 in all four legs:
+the reference's own algebra, checked before anything is read from it.
+
+**G5.** A band whose `max_gain` is at or below e^0.6 has no window and its `rho`
+is **undefined, not zero**. For the outer band in the N leg that is S1b; in the
+reference leg it is V0; anywhere else it voids that band in that leg, which is
+reported, and the band contributes no Delta.
+
+#### What no branch may do
+
+No branch may raise the 0.25 residual threshold, widen the 1.0e-11 divergence
+bound, loosen `--tolerance`, drop a reporting band, move a band's radii to avoid
+the failure, shorten the gain window, lower `--samples` below 24, or remove any
+term from the solver or from the reference. A solver defect is fixed in the
+solver. A reference defect is fixed by making the reference better — a reference
+that cannot predict a ring to 25 % is improved, not accommodated — and the gate
+keeps its number either way. If the reference turns out to be the limit, the
+improvement is a separate declaration and the gate stays as it is until that
+improvement is measured.
+
+#### The budget
+
+The CFL step is fixed by the geometry, so `--lambda` and `--kappa` do not change
+the cost: R, L and K run at nt=318 and N at nt=212. D12 measured 86.47 s and
+41.49 s for those two grids at t=50, and the cost is linear in the end time, so
+about 260 s each for R, L and K and about 125 s for N — each leg inside five
+minutes, about 905 s for the four, run one after another.
+
 ## Errata
 
 Corrections to statements already committed in this document. The original
